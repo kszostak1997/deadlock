@@ -1,0 +1,1315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Deadlock Top Matches</title>
+<style>
+  :root {
+    --bg: #100f0d;
+    --panel: #191714;
+    --panel-2: #221f1a;
+    --line: #353028;
+    --line-soft: #27231d;
+    --text: #ebe5d6;
+    --muted: #a0978a;
+    --dim: #6d665b;
+    --accent: #e2a640;
+    --accent-ink: #1b1405;
+    --weapon: #d6862a;
+    --vitality: #6daa3a;
+    --spirit: #a877dc;
+    --win: #8fcf7a;
+    --loss: #e58372;
+    --display: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 var(--body); -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+  a { color: var(--accent); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  /* Masthead */
+  .masthead { padding: 34px 0 22px; border-bottom: 1px solid var(--line-soft); }
+  .masthead h1 {
+    margin: 0; font: 700 38px/1 var(--display); font-stretch: 80%;
+    letter-spacing: .04em; text-transform: uppercase;
+  }
+  .masthead h1 em { font-style: normal; color: var(--accent); }
+  .masthead p { margin: 10px 0 0; color: var(--muted); max-width: 62ch; }
+
+  .label {
+    display: block; margin: 0 0 7px; padding: 0;
+    font: 600 11.5px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+  }
+
+  /* Hero picker */
+  .hero-btn {
+    display: flex; align-items: center; gap: 9px; min-width: 190px; height: 37px; padding: 0 11px 0 5px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+    font-size: 14px; font-weight: 600; text-align: left;
+  }
+  .hero-btn img { width: 27px; height: 27px; border-radius: 5px; object-fit: cover; object-position: top; }
+  .hero-btn .name { padding-left: 6px; }
+  .hero-btn img + .name { padding-left: 0; }
+  .hero-btn .chev { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 11px; }
+  .hero-btn:hover { background: var(--panel-2); }
+  .hero-btn[aria-expanded="true"] { border-color: var(--accent); }
+  .heroes { padding: 16px 0 18px; border-bottom: 1px solid var(--line-soft); }
+  .heroes[hidden] { display: none; }
+  #heroSearch {
+    display: block; width: 240px; max-width: 100%; margin-bottom: 12px; padding: 7px 10px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  }
+  #heroSearch::placeholder { color: var(--dim); }
+  #heroGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 4px; }
+  .hero {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 2px 6px;
+    background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+  }
+  .hero img, .hero .ph {
+    width: 44px; height: 44px; border-radius: 7px; object-fit: cover; object-position: top;
+    background: var(--panel-2); display: block;
+  }
+  .hero .ph { display: grid; place-items: center; font: 700 18px var(--display); color: var(--muted); }
+  .hero span { font-size: 11px; line-height: 1.15; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+  .hero:hover { background: var(--panel); }
+  .hero[aria-pressed="true"] { background: var(--panel-2); border-color: var(--accent); }
+  .hero[aria-pressed="true"] span { color: var(--text); }
+  .hero[hidden] { display: none; }
+
+  /* Filters */
+  .filters {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 22px;
+    padding: 20px 0; border-bottom: 1px solid var(--line-soft);
+  }
+  .seg { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .seg .opts { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg label { position: relative; }
+  .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .seg label span { display: block; padding: 7px 13px; font-size: 14px; white-space: nowrap; border-left: 1px solid var(--line); }
+  .seg label:first-child span { border-left: 0; }
+  .seg label:hover span { background: var(--panel-2); }
+  .seg input:checked + span { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .seg input:focus-visible + span { outline: 2px solid var(--text); outline-offset: -2px; }
+  .field select {
+    display: block; padding: 7px 30px 7px 11px; font-size: 14px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .checks { display: flex; gap: 18px; padding-bottom: 7px; }
+  .check { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+
+  /* Status */
+  #status { padding: 18px 0 4px; min-height: 58px; }
+  #status .line { display: flex; align-items: center; gap: 10px; font: 600 19px/1.25 var(--display); letter-spacing: .02em; }
+  #status .note { margin: 6px 0 0; color: var(--muted); font-size: 13.5px; max-width: 95ch; }
+  #status .note + .note { margin-top: 3px; }
+  #status.error .line { color: var(--loss); }
+  #status button {
+    margin-top: 10px; padding: 7px 14px; background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 8px; cursor: pointer;
+  }
+  .spin {
+    width: 15px; height: 15px; flex: none; border-radius: 50%;
+    border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Results */
+  #list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; transition: opacity .15s; }
+  #list.stale { opacity: .45; }
+  .card {
+    display: grid; grid-template-columns: 54px minmax(0, 1fr); column-gap: 16px;
+    padding: 16px 18px 18px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px;
+  }
+  .pos { font: 700 36px/1 var(--display); font-stretch: 80%; color: var(--dim); padding-top: 2px; }
+  .card:nth-child(-n+3) .pos { color: var(--accent); }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .mid { display: inline-flex; align-items: baseline; gap: 8px; }
+  .mid small { font: 600 11.5px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .mid strong { font: 700 22px/1 var(--display); letter-spacing: .03em; font-variant-numeric: tabular-nums; user-select: all; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; font-size: 13px; line-height: 1.3;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; cursor: pointer;
+    color: var(--text); text-decoration: none; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--dim); }
+  .btn.primary { color: var(--accent); }
+  .head .grow { flex: 1 1 0; }
+  .score { font-size: 13px; color: var(--muted); white-space: nowrap; cursor: help; }
+  .score b { font: 700 16px var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; font-size: 13.5px; color: var(--muted); }
+  .meta > * { display: inline-flex; align-items: center; gap: 6px; }
+  .meta .player { color: var(--text); }
+  .meta .player img { width: 20px; height: 20px; border-radius: 4px; }
+  .meta .win { color: var(--win); font-weight: 600; }
+  .meta .loss { color: var(--loss); font-weight: 600; }
+  .meta .mvp { color: var(--accent); font-weight: 600; letter-spacing: .06em; }
+  .meta .rank img { width: 22px; height: 22px; object-fit: contain; }
+  .body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 26px; margin-top: 14px; align-items: start; }
+  .items { display: grid; grid-template-columns: repeat(6, 46px); gap: 6px; }
+  .item { position: relative; width: 46px; height: 46px; border-radius: 7px; }
+  .item img { display: block; width: 100%; height: 100%; border-radius: inherit; }
+  .item.glyph img { padding: 7px; }
+  .item.weapon { background: var(--weapon); }
+  .item.vitality { background: var(--vitality); }
+  .item.spirit { background: var(--spirit); }
+  .item.unknown { background: var(--panel-2); display: grid; place-items: center; color: var(--dim); font-weight: 700; }
+  .item.empty { border: 1px dashed var(--line); }
+  .item[data-tip]:hover::after {
+    content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%);
+    z-index: 5; white-space: pre; pointer-events: none; padding: 6px 10px; border-radius: 7px;
+    background: #050504; border: 1px solid var(--line); color: var(--text); font-size: 12.5px; line-height: 1.4; text-align: center;
+  }
+  .item:nth-child(6n+1)::after, .item:nth-child(6n+2)::after { left: 0; transform: none; }
+  .item:nth-child(6n+5)::after, .item:nth-child(6n)::after { left: auto; right: 0; transform: none; }
+  .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 0; padding-top: 3px; }
+  .stat { min-width: 0; }
+  .stat dt { font: 600 10.5px/1.2 var(--display); letter-spacing: .13em; text-transform: uppercase; color: var(--muted); }
+  .stat dd { margin: 3px 0 0; font: 600 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+  .stat.hot dt, .stat.hot dd { color: var(--accent); }
+  .stat .rel { display: block; margin-top: 3px; font: 600 12px/1.2 var(--body); color: var(--muted); cursor: help; }
+  .stat.hot .rel { color: var(--accent); }
+  /* View switch */
+  .tabs { display: inline-flex; gap: 4px; margin-top: 18px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .tab { padding: 7px 16px; background: none; border: 0; border-radius: 7px; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; }
+  .tab:hover { color: var(--text); background: var(--panel-2); }
+  .tab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  body[data-view="heroes"] .only-matches, body[data-view="heroes"] #list, body[data-view="matches"] #board { display: none; }
+
+  /* Best heroes */
+  #board { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; margin-top: 10px; }
+  .cat { padding: 14px 8px 8px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; }
+  .cat h2 {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 6px 6px;
+    font: 600 12px/1.2 var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--text);
+  }
+  .cat h2 small { font: 500 11.5px/1.2 var(--body); letter-spacing: 0; text-transform: none; color: var(--dim); white-space: nowrap; }
+  .cat ol { list-style: none; margin: 0; padding: 0; }
+  .pick {
+    display: grid; grid-template-columns: 14px 38px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+    width: 100%; padding: 7px 6px; background: none; border: 0; border-radius: 8px; color: var(--text); text-align: left; cursor: pointer;
+  }
+  .pick:hover { background: var(--panel-2); }
+  .pick .n { font: 700 18px/1 var(--display); color: var(--dim); text-align: center; }
+  .cat li:first-child .n { color: var(--accent); }
+  .pick img, .pick .ph { width: 38px; height: 38px; border-radius: 7px; object-fit: cover; object-position: top; background: var(--panel-2); }
+  .pick .ph { display: grid; place-items: center; font: 700 16px var(--display); color: var(--muted); }
+  .pick .who { min-width: 0; }
+  .pick .who b { display: block; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+  .pick .who small { display: block; color: var(--muted); font-size: 12px; }
+  .pick .val { font: 600 19px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .cat .empty { margin: 6px 6px 10px; color: var(--muted); font-size: 13.5px; }
+
+  .skel { height: 150px; border-radius: 12px; background: linear-gradient(100deg, var(--panel) 40%, var(--panel-2) 50%, var(--panel) 60%) 0 0 / 220% 100%; animation: shimmer 1.3s linear infinite; }
+  @keyframes shimmer { to { background-position: -220% 0; } }
+
+  footer { margin-top: 40px; padding: 18px 0 40px; border-top: 1px solid var(--line-soft); color: var(--dim); font-size: 12.5px; }
+  footer a { color: var(--muted); }
+
+  @media (max-width: 760px) {
+    .masthead h1 { font-size: 30px; }
+    .card { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+    .pos { font-size: 24px; margin-bottom: 6px; }
+    .pos::before { content: "#"; }
+    .body { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+    .items { grid-template-columns: repeat(6, minmax(0, 46px)); }
+    .item { width: auto; height: auto; aspect-ratio: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spin, .skel { animation: none; }
+    #list { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <h1 id="title">Top matches <em>by hero</em></h1>
+    <p id="intro">Pick a hero and see the ten ranked games where they performed best, with the final build and stat line for each.</p>
+    <div class="tabs" role="group" aria-label="View">
+      <button type="button" class="tab" data-view="matches" aria-pressed="true">Top matches</button>
+      <button type="button" class="tab" data-view="heroes" aria-pressed="false">Best heroes</button>
+    </div>
+  </header>
+
+  <main>
+    <form class="filters" id="filters" onsubmit="return false">
+      <div class="field only-matches">
+        <span class="label" id="heroLabel">Hero</span>
+        <button type="button" class="hero-btn" id="heroBtn" aria-expanded="false" aria-controls="heroPanel" aria-labelledby="heroLabel heroBtn">
+          <span class="name">Choose a hero</span><span class="chev" aria-hidden="true">▾</span>
+        </button>
+      </div>
+      <fieldset class="seg">
+        <legend class="label">Timeframe</legend>
+        <div class="opts">
+          <label><input type="radio" name="days" value="1"><span>1 day</span></label>
+          <label><input type="radio" name="days" value="7"><span>7 days</span></label>
+          <label><input type="radio" name="days" value="30"><span>30 days</span></label>
+          <label><input type="radio" name="days" value="90"><span>90 days</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="seg">
+        <legend class="label">Rank</legend>
+        <div class="opts">
+          <label><input type="radio" name="rank" value="eternus"><span>Eternus</span></label>
+          <label><input type="radio" name="rank" value="below"><span>Below Eternus</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="seg">
+        <legend class="label">Match length</legend>
+        <div class="opts">
+          <label><input type="radio" name="min" value="0"><span>Any</span></label>
+          <label><input type="radio" name="min" value="20"><span>20+ min</span></label>
+          <label><input type="radio" name="min" value="30"><span>30+ min</span></label>
+          <label><input type="radio" name="min" value="40"><span>40+ min</span></label>
+        </div>
+      </fieldset>
+      <label class="field only-matches">
+        <span class="label">Best by</span>
+        <select name="by" id="by"></select>
+      </label>
+      <div class="checks only-matches">
+        <label class="check"><input type="checkbox" name="mvp"> Match MVP only</label>
+        <label class="check"><input type="checkbox" name="wins"> Wins only</label>
+      </div>
+    </form>
+
+    <section class="heroes" id="heroPanel" aria-label="Heroes" hidden>
+      <input type="search" id="heroSearch" placeholder="Filter heroes" aria-label="Filter heroes" autocomplete="off">
+      <div id="heroGrid"></div>
+    </section>
+
+    <section aria-live="polite">
+      <div id="status"></div>
+      <ol id="list"></ol>
+      <div id="board"></div>
+    </section>
+  </main>
+
+  <footer>
+    Match data and images from <a href="https://deadlock-api.com" target="_blank" rel="noopener">deadlock-api.com</a>.
+    Match pages open on <a href="https://statlocker.gg" target="_blank" rel="noopener">statlocker.gg</a>.
+    Not affiliated with Valve or Statlocker.
+  </footer>
+</div>
+
+<script>
+'use strict';
+
+const API = 'https://api.deadlock-api.com/v1/graphql';
+const PAGE = 10000;        // API row cap per request
+const MAX_PAGES = 5;       // pools up to 50k games are scanned in full
+const LENS_TARGET = 300;   // rows aimed for per standout search (one per stat and match-length band)
+const REF_MIN = 1000;      // games needed to learn what a typical game looks like; fewer widens the window
+const TOP_N = 10;
+const ETERNUS_MIN = 111, BELOW_MAX = 106;
+
+const CATALOG_Q = `{
+  heroes { id name player_selectable disabled images { icon_image_small_webp icon_hero_card_webp } }
+  ranks { tier name images { large_webp subrank_1_webp subrank_2_webp subrank_3_webp subrank_4_webp subrank_5_webp subrank_6_webp } }
+  items { __typename ... on Upgrade { id name image_webp shop_image_webp item_slot_type item_tier cost } }
+}`;
+const LIGHT_Q = `query($w: MatchPlayerWhere, $l: Int, $o: Int) {
+  match_players(where: $w, limit: $l, offset: $o, order_by: START_TIME, order_direction: DESC) {
+    match_id start_time duration_s average_badge kills deaths assists net_worth last_hits denies mvp_rank won
+    max_player_damage max_boss_damage max_player_healing
+  }
+}`;
+// The hero's recent games at this rank, any length: what "typical" is learned from.
+const REF_Q = `query($w: MatchPlayerWhere, $l: Int) {
+  match_players(where: $w, limit: $l, order_by: START_TIME, order_direction: DESC) {
+    duration_s kills deaths assists net_worth max_player_damage max_boss_damage max_player_healing abandon_match_time_s
+  }
+}`;
+const DETAIL_Q = `query($w: MatchPlayerWhere, $l: Int) {
+  match_players(where: $w, limit: $l) {
+    match_id
+    abilities
+    steam { personaname avatar }
+    upgrades { item_id game_time_s sold_time_s }
+    items { item_id imbued_ability_id }
+  }
+}`;
+
+// Stats a list can be ranked by. Each is judged against typical games of the same length.
+const STATS = {
+  kda:     { label: 'KDA', val: r => (r.kills + r.assists) / Math.max(1, r.deaths) },
+  kills:   { label: 'Kills', val: r => r.kills },
+  damage:  { label: 'Player damage', val: r => r.max_player_damage || 0 },
+  souls:   { label: 'Souls', val: r => r.net_worth || 0 },
+  obj:     { label: 'Objective damage', val: r => r.max_boss_damage || 0 },
+  healing: { label: 'Healing', val: r => r.max_player_healing || 0 },
+  assists: { label: 'Assists', val: r => r.assists },
+};
+const METRICS = { overall: { label: 'Overall score' }, ...STATS };
+const OVERALL = { kda: 0.40, damage: 0.25, souls: 0.20, obj: 0.15 };
+const OVERALL_HELP = 'Overall score adds up how far above typical a game was for its length: KDA 40%, player damage 25%, souls 20%, objective damage 15%.';
+// How fast each stat grows with match length (log-log slope), used only when too few games exist to measure it.
+const FALLBACK_SLOPE = { kda: 0, kills: 1.1, damage: 1.7, souls: 1.25, obj: 0.85, healing: 2.2, assists: 1.1 };
+
+// Best heroes: each hero's average per game, from the API's per-hero aggregates.
+const ANALYTICS = 'https://api.deadlock-api.com/v1/analytics';
+const MIN_HERO_GAMES = 30;
+// key: the API's per-hero metric; by: the match ranking a click opens; perMin: shown in the tooltip.
+const CATEGORIES = [
+  { key: 'teammate_healing', label: 'Teammate healing', by: 'healing' },
+  { key: 'player_damage', label: 'Player damage', by: 'damage', perMin: 'player_damage_per_min' },
+  { key: 'kills', label: 'Kills', by: 'kills', digits: 1 },
+  { key: 'assists', label: 'Assists', by: 'assists', digits: 1 },
+  { key: 'net_worth', label: 'Souls', by: 'souls', perMin: 'net_worth_per_min' },
+  { key: 'boss_damage', label: 'Objective damage', by: 'obj', perMin: 'boss_damage_per_min' },
+  { key: 'kda', label: 'KDA', by: 'kda', digits: 2 },
+  { key: 'player_healing', label: 'Total healing', note: 'incl. self', by: 'healing', perMin: 'player_healing_per_min' },
+];
+const PERIOD = { 1: 'the last day', 7: 'the last 7 days', 30: 'the last 30 days', 90: 'the last 90 days' };
+const VIEW_TEXT = {
+  matches: ['Top matches ', 'by hero', 'Pick a hero and see the ten ranked games where they performed best, with the final build and stat line for each.'],
+  heroes: ['Best heroes ', 'by stat', 'The three heroes with the highest average per game in each stat, for the rank, timeframe and match length you pick.'],
+};
+
+const DEFAULTS = { view: 'matches', hero: 0, days: 30, rank: 'eternus', min: 20, by: 'overall', mvp: 0, wins: 0 };
+const state = readHash();
+const catalog = { heroes: [], heroById: new Map(), items: new Map(), ranks: new Map() };
+const poolCache = new Map();
+const refCache = new Map();
+const boardCache = new Map();
+const detailCache = new Map();
+let controller = null, runId = 0, timer = 0;
+
+const $ = s => document.querySelector(s);
+const nf = new Intl.NumberFormat('en-US');
+const fmt = n => nf.format(Math.round(n || 0));
+const compact = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
+const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const asc = (a, b) => a - b;
+const rankFilter = rank => rank === 'eternus' ? { gte: ETERNUS_MIN } : { lte: BELOW_MAX };
+const rankWord = rank => rank === 'eternus' ? 'Eternus' : 'below-Eternus';
+const fmtRel = x => x >= 10 ? `${Math.round(x)}×` : x < 0.1 ? '<0.1×' : `${x.toFixed(1)}×`;
+const fmtShare = s => { const p = s * 100; return `${p >= 1 ? Math.round(p) : p >= 0.1 ? p.toFixed(1) : Math.max(0.01, p).toFixed(2)}%`; };
+
+function h(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid);
+  return n;
+}
+
+/* ---------- state ---------- */
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const s = { ...DEFAULTS };
+  const num = (k, allowed) => { if (p.has(k) && allowed.includes(Number(p.get(k)))) s[k] = Number(p.get(k)); };
+  if (p.get('view') === 'heroes') s.view = 'heroes';
+  if (p.has('hero')) s.hero = Number(p.get('hero')) || 0;
+  num('days', [1, 7, 30, 90]); num('min', [0, 20, 30, 40]); num('mvp', [0, 1]); num('wins', [0, 1]);
+  if (['eternus', 'below'].includes(p.get('rank'))) s.rank = p.get('rank');
+  if (METRICS[p.get('by')]) s.by = p.get('by');
+  return s;
+}
+function writeHash() {
+  // Some browsers refuse history changes on file:// pages; the app works without the shareable URL.
+  try { history.replaceState(null, '', '#' + new URLSearchParams(state)); } catch (e) {}
+}
+function syncForm() {
+  const f = $('#filters');
+  for (const name of ['days', 'rank', 'min']) {
+    const input = f.querySelector(`input[name="${name}"][value="${state[name]}"]`);
+    if (input) input.checked = true;
+  }
+  f.elements.by.value = state.by;
+  f.elements.mvp.checked = !!state.mvp;
+  f.elements.wins.checked = !!state.wins;
+}
+
+/* ---------- API ---------- */
+
+async function fetchJSON(url, init, signal) {
+  let res;
+  try {
+    res = await fetch(url, { ...init, signal });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new Error("Couldn't get an answer from deadlock-api.com. It may be busy or you may be offline; try again in a moment.");
+  }
+  if (res.status === 429) throw new Error('The data API is rate-limiting requests. Wait a minute and try again.');
+  if ([502, 503, 504].includes(res.status)) throw new Error('deadlock-api.com took too long to answer. Try again in a moment; the parts that finished are cached and load faster.');
+  if (!res.ok) throw new Error(`The data API returned an error (${res.status}). Try again in a moment.`);
+  return res.json();
+}
+
+async function gql(query, variables, signal) {
+  const json = await fetchJSON(API, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }),
+  }, signal);
+  if (json.errors && json.errors.length) throw new Error(`The data API rejected the query: ${json.errors[0].message}`);
+  return json.data;
+}
+
+const boardKey = f => [f.days, f.rank, f.min].join('|');
+
+// The API's per-hero analytics time out after about 20 seconds, so big windows are split. Eternus is
+// small and is covered in full, 15 days per request. Below Eternus has ~100x more games: a few whole
+// days spread across the window still give thousands of games per hero. Whole hours and days keep
+// the requests identical between visits, so the API's one-hour cache can answer them.
+function boardSlices(f) {
+  const DAY = 86400, now = Math.floor(Date.now() / 1000);
+  const today = Math.floor(now / DAY) * DAY;
+  const since = Math.floor((now - f.days * DAY) / 3600) * 3600;
+  if (f.days === 1) return { slices: [{ from: since }], sampled: false };
+  if (f.rank === 'eternus') {
+    const slices = [];
+    for (let to = null, from = today - 15 * DAY; ; to = from, from -= 15 * DAY) {
+      slices.push({ from: Math.max(from, since), to });
+      if (from <= since) break;
+    }
+    return { slices, sampled: false };
+  }
+  const n = f.days <= 7 ? 3 : f.days <= 30 ? 4 : 6;
+  return {
+    slices: Array.from({ length: n }, (_, i) => {
+      const from = today - Math.round((i + 0.5) * f.days / n) * DAY;
+      return { from, to: from + DAY };
+    }),
+    sampled: true,
+  };
+}
+
+// Every hero's averages per game, combined across slices (each slice weighted by its games).
+async function getBoard(f, signal, progress) {
+  const hit = boardCache.get(boardKey(f));
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.board;
+  const { slices, sampled } = boardSlices(f);
+  const base = new URLSearchParams({ game_mode: 'normal', match_mode: 'ranked' });
+  if (f.rank === 'eternus') base.set('min_average_badge', ETERNUS_MIN); else base.set('max_average_badge', BELOW_MAX);
+  if (f.min) base.set('min_duration_s', f.min * 60);
+  let done = 0;
+  const parts = await runLimited(slices.map(s => async () => {
+    const q = new URLSearchParams(base);
+    q.set('min_unix_timestamp', s.from);
+    if (s.to) q.set('max_unix_timestamp', s.to);
+    const [metrics, counts] = await Promise.all([
+      fetchJSON(`${ANALYTICS}/player-stats/metrics?bucket=hero&${q}`, {}, signal),
+      fetchJSON(`${ANALYTICS}/hero-stats?${q}`, {}, signal),
+    ]);
+    progress(++done, slices.length);
+    return { metrics, counts };
+  }), 4);
+
+  const keys = [...new Set(CATEGORIES.flatMap(c => [c.key, c.perMin]).filter(Boolean))];
+  const acc = new Map();
+  let heroGames = 0;
+  for (const { metrics, counts } of parts) {
+    const games = new Map(counts.map(c => [c.hero_id, c.matches]));
+    for (const m of metrics) {
+      const n = games.get(m.bucket) || 0;
+      if (!n || !catalog.heroById.has(m.bucket)) continue;
+      heroGames += n;
+      const a = acc.get(m.bucket) || { id: m.bucket, games: 0, sum: {}, n: {} };
+      a.games += n;
+      for (const key of keys) {
+        if (!m[key] || !Number.isFinite(m[key].avg)) continue;
+        a.sum[key] = (a.sum[key] || 0) + m[key].avg * n;
+        a.n[key] = (a.n[key] || 0) + n;
+      }
+      acc.set(m.bucket, a);
+    }
+  }
+  const board = {
+    heroes: [...acc.values()].map(a => ({ id: a.id, games: a.games, avg: Object.fromEntries(keys.filter(k => a.n[k]).map(k => [k, a.sum[k] / a.n[k]])) })),
+    matches: Math.round(heroGames / 12),
+    sampledDays: sampled ? slices.length : 0,
+  };
+  boardCache.set(boardKey(f), { board, at: Date.now() });
+  return board;
+}
+
+async function light(where, signal, offset = 0) {
+  const d = await gql(LIGHT_Q, { w: where, l: PAGE, o: offset }, signal);
+  return d.match_players || [];
+}
+
+async function loadCatalog() {
+  const d = await gql(CATALOG_Q);
+  catalog.heroes = d.heroes.filter(x => x.player_selectable && !x.disabled).sort((a, b) => a.name.localeCompare(b.name));
+  for (const x of catalog.heroes) catalog.heroById.set(x.id, x);
+  for (const r of d.ranks) catalog.ranks.set(r.tier, r);
+  for (const it of d.items) if (it.__typename === 'Upgrade') catalog.items.set(it.id, it);
+}
+
+/* ---------- ranking ---------- */
+// Stats climb faster late in a game (bigger items), so raw totals favour long games and so do
+// per-minute rates. Each game is instead compared with typical games of the same length,
+// learned from a reference sample of the hero's recent games at this rank.
+
+function quantile(sorted, f) {
+  if (!sorted.length) return 0;
+  const i = f * (sorted.length - 1), a = Math.floor(i), b = Math.ceil(i);
+  return sorted[a] + (sorted[b] - sorted[a]) * (i - a);
+}
+
+// Least-squares polynomial fit; returns coefficients [c0, c1, ...].
+function polyfit(xs, ys, deg) {
+  const m = deg + 1;
+  const A = Array.from({ length: m }, () => new Array(m + 1).fill(0));
+  xs.forEach((x, i) => {
+    const p = [1];
+    for (let k = 1; k < m; k++) p.push(p[k - 1] * x);
+    for (let a = 0; a < m; a++) {
+      for (let b = 0; b < m; b++) A[a][b] += p[a] * p[b];
+      A[a][m] += p[a] * ys[i];
+    }
+  });
+  for (let c = 0; c < m; c++) {
+    let piv = c;
+    for (let r = c + 1; r < m; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    [A[c], A[piv]] = [A[piv], A[c]];
+    for (let r = 0; r < m; r++) {
+      if (r === c) continue;
+      const f = A[r][c] / A[c][c];
+      for (let k = c; k <= m; k++) A[r][k] -= f * A[c][k];
+    }
+  }
+  return A.map((row, i) => row[m] / row[i]);
+}
+
+// Learns one stat's typical value at every match length. Works on log(1 + value) against
+// log(minutes): games are sorted by length into groups, a line (or a gentle curve when the
+// data clearly bends) goes through the group medians, and each group adds its own offset and
+// spread on top. The spread is read from each group's top 2.5%, because what matters is how
+// rare an outstanding game is at that length; short games swing far more than long ones.
+function fitStat(ref, val, fallbackSlope) {
+  const pts = ref.map(r => ({ L: Math.log(Math.max(60, r.duration_s) / 60), y: Math.log1p(Math.max(0, val(r) || 0)) }))
+    .sort((a, b) => a.L - b.L);
+  const n = pts.length;
+  const k = Math.max(1, Math.round(n / clamp(n / 12, 60, 250)));
+  const groups = Array.from({ length: k }, (_, i) => pts.slice(Math.floor(i * n / k), Math.floor((i + 1) * n / k)));
+  const centers = groups.map(g => g[g.length >> 1].L);
+  const mids = groups.map(g => quantile(g.map(p => p.y).sort(asc), 0.5));
+  const lo = centers[0], hi = centers[k - 1];
+
+  let coef = null;
+  if (k >= 3 && hi - lo > 0.1) {
+    coef = polyfit(centers, mids, 1);
+    if (k >= 6) {
+      const q = polyfit(centers, mids, 2);
+      const vertex = -q[1] / (2 * q[2]);
+      if (!(vertex > lo - 0.25 && vertex < hi + 0.25)) coef = q;   // keep only bends that don't turn around
+    }
+  }
+  if (!coef || !coef.every(Number.isFinite)) {
+    coef = [quantile(pts.map(p => p.y).sort(asc), 0.5) - fallbackSlope * quantile(pts.map(p => p.L), 0.5), fallbackSlope];
+  }
+  const f = x => coef.reduce((s, c, i) => s + c * x ** i, 0);
+  const df = x => coef.reduce((s, c, i) => s + (i ? i * c * x ** (i - 1) : 0), 0);
+  const baseAt = x => x < lo ? f(lo) + df(lo) * (x - lo) : x > hi ? f(hi) + df(hi) * (x - hi) : f(x);
+
+  const raw = groups.map((g, i) => {
+    const res = g.map(p => p.y - baseAt(p.L)).sort(asc);
+    const m = quantile(res, 0.5);
+    return { L: centers[i], m, s: Math.max(0.05, (quantile(res, 0.975) - m) / 1.96) };
+  });
+  const knots = raw.map((kn, i) => i === 0 || i === k - 1 ? kn : {
+    L: kn.L, m: (raw[i - 1].m + 2 * kn.m + raw[i + 1].m) / 4, s: (raw[i - 1].s + 2 * kn.s + raw[i + 1].s) / 4,
+  });
+  return { baseAt, knots };
+}
+
+// Typical log value and spread at log-length L.
+function expectAt(fit, L) {
+  const ks = fit.knots, last = ks[ks.length - 1];
+  let m, s;
+  if (L <= ks[0].L) ({ m, s } = ks[0]);
+  else if (L >= last.L) ({ m, s } = last);
+  else {
+    let lo = 0, hi = ks.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ks[mid].L <= L) lo = mid; else hi = mid; }
+    const a = ks[lo], b = ks[hi], t = (L - a.L) / (b.L - a.L || 1);
+    m = a.m + t * (b.m - a.m);
+    s = a.s + t * (b.s - a.s);
+  }
+  return { mid: fit.baseAt(L) + m, spread: s };
+}
+
+// Per stat: z (how far above typical for the length, in that length's spread), rel (value ÷ typical)
+// and typ (the typical value). score is the weighted overall.
+function scoreRow(r, fits) {
+  const L = Math.log(Math.max(60, r.duration_s) / 60);
+  r.kda = STATS.kda.val(r);
+  r.z = {}; r.rel = {}; r.typ = {};
+  for (const [key, st] of Object.entries(STATS)) {
+    const v = Math.max(0, st.val(r) || 0);
+    const e = expectAt(fits[key], L);
+    r.z[key] = (Math.log1p(v) - e.mid) / e.spread;
+    r.typ[key] = Math.max(0, Math.expm1(e.mid));
+    r.rel[key] = r.typ[key] > 0 ? v / r.typ[key] : null;
+  }
+  r.score = Object.entries(OVERALL).reduce((s, [key, w]) => s + w * r.z[key], 0);
+  return r;
+}
+
+function buildModel(rows) {
+  const fits = {};
+  for (const [key, st] of Object.entries(STATS)) fits[key] = fitStat(rows, st.val, FALLBACK_SLOPE[key]);
+  // Where the reference games themselves land, so any result can be described as "top x%".
+  const dist = { overall: [] };
+  for (const key of Object.keys(STATS)) dist[key] = [];
+  for (const r of rows) {
+    const s = scoreRow({ ...r }, fits);
+    for (const key of Object.keys(STATS)) dist[key].push(s.z[key]);
+    dist.overall.push(s.score);
+  }
+  for (const key in dist) dist[key].sort(asc);
+  return { fits, dist };
+}
+
+// Share of reference games that reach this value.
+function topShare(model, key, v) {
+  const a = model.dist[key];
+  let lo = 0, hi = a.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; }
+  return (a.length - lo + 1) / (a.length + 1);
+}
+
+// Value such that roughly `target` games across the whole pool sit at or above it,
+// judged from `rows`, which cover `frac` of the pool's time window.
+function pickThreshold(rows, val, frac, target) {
+  const vals = rows.map(val).sort((a, b) => b - a);
+  if (!vals.length || vals.length / frac <= target) return 0;
+  const keep = clamp(Math.floor(target * frac), 1, vals.length - 1);
+  return vals[keep];
+}
+
+async function runLimited(tasks, limit) {
+  const results = new Array(tasks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+    while (next < tasks.length) { const i = next++; results[i] = await tasks[i](); }
+  }));
+  return results;
+}
+
+async function runLens(lens, base, frac, now, since, signal, target = LENS_TARGET) {
+  let t = pickThreshold(lens.rows, lens.val, frac, target);
+  let rows = [];
+  for (let i = 0; i < 4; i++) {
+    rows = await light({ ...base, ...lens.where(t) }, signal);
+    if (rows.length >= PAGE) {                       // threshold too loose: tighten from what came back
+      const oldest = rows[rows.length - 1].start_time;
+      const f = clamp((now - oldest) / (now - since), 0.001, 1);
+      t = Math.max(t + 1, pickThreshold(rows, lens.val, f, target));
+    } else if (rows.length < 40 && t > 0 && i < 3) { // too tight: loosen
+      t = Math.floor(t * 0.85);
+    } else break;
+  }
+  return rows;
+}
+
+// Match-length bands (minutes) searched separately for standout games, so short games get found
+// as readily as long ones.
+const BAND_EDGES = [20, 25, 30, 35, 40, 45, 50];
+function lengthBands(minMinutes) {
+  const edges = [minMinutes, ...BAND_EDGES.filter(e => e > minMinutes)];
+  return edges.map((lo, i) => ({ lo: lo * 60, hi: i + 1 < edges.length ? edges[i + 1] * 60 : null }));
+}
+
+// Searches for one band: most kills, most assists, most souls, and most souls among the games with
+// the fewest deaths. Damage, healing and objective damage can't be filtered on directly; their top
+// games almost always stand out on one of these.
+function bandLenses(band, inBand) {
+  const duration_s = band.hi ? { gte: band.lo, lt: band.hi } : { gte: band.lo };
+  const fewDeaths = Math.round(quantile(inBand.map(r => r.deaths).sort(asc), 0.2));
+  return [
+    { rows: inBand, val: r => r.kills, where: t => ({ duration_s, kills: { gte: t } }) },
+    { rows: inBand, val: r => r.assists, where: t => ({ duration_s, assists: { gte: t } }) },
+    { rows: inBand, val: r => r.net_worth, where: t => ({ duration_s, net_worth: { gte: t } }) },
+    { rows: inBand.filter(r => r.deaths <= fewDeaths), val: r => r.net_worth,
+      where: t => ({ duration_s, deaths: { lte: fewDeaths }, net_worth: { gte: t } }) },
+  ];
+}
+
+async function fetchPool(f, signal, progress) {
+  const now = Math.floor(Date.now() / 1000);
+  const since = now - f.days * 86400;
+  const base = {
+    hero_id: { eq: f.hero },
+    game_mode: { eq: 'Normal' },
+    start_time: { gte: since },
+    average_badge: rankFilter(f.rank),
+  };
+  if (f.min) base.duration_s = { gte: f.min * 60 };
+  if (f.mvp) base.mvp_rank = { eq: 1 };
+
+  const seen = new Map();
+  const add = rows => { for (const r of rows) if (!seen.has(r.match_id)) seen.set(r.match_id, r); };
+  progress('Scanning ranked games');
+  const first = await light(base, signal);
+  add(first);
+  let capped = first.length >= PAGE;
+  if (capped) {
+    progress(`Scanning ranked games, ${fmt(seen.size)} so far`);
+    const pages = await Promise.all(Array.from({ length: MAX_PAGES - 1 }, (_, i) => light(base, signal, (i + 1) * PAGE)));
+    pages.forEach(p => add(p));
+    capped = pages.every(p => p.length >= PAGE);
+  }
+  const sample = [...seen.values()];
+  if (!capped) return { rows: sample, meta: { mode: 'full', total: sample.length } };
+
+  // Too big to scan: keep the recent sample and add the standout games of the whole window,
+  // searched one match-length band at a time.
+  const oldest = sample.reduce((m, r) => Math.min(m, r.start_time), Infinity);
+  const frac = clamp((now - oldest) / (now - since), 0.001, 1);
+  const total = Math.round(sample.length / frac);
+  progress(`About ${compact(total)} games in this pool, pulling the standouts at each match length`);
+  const lenses = lengthBands(f.min).flatMap(band =>
+    bandLenses(band, sample.filter(r => r.duration_s >= band.lo && (band.hi == null || r.duration_s < band.hi))));
+  lenses.push({ rows: sample.filter(r => r.deaths <= 1), val: r => r.kills,      // near-deathless games, for KDA
+    where: t => ({ deaths: { lte: 1 }, kills: { gte: t } }), target: LENS_TARGET * 4 });
+  const found = await runLimited(lenses.map(l => () => runLens(l, base, frac, now, since, signal, l.target)), 6);
+  found.forEach(rows => add(rows));
+  return { rows: [...seen.values()], meta: { mode: 'narrowed', total, recent: sample.length } };
+}
+
+// What a typical game looks like for this hero and rank, at every match length.
+async function getReference(f, signal) {
+  const key = [f.hero, f.rank, f.days].join('|');
+  const hit = refCache.get(key);
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.ref;
+  const now = Math.floor(Date.now() / 1000);
+  let rows = [], days = f.days;
+  for (days of [...new Set([f.days, 30, 90])].filter(d => d >= f.days)) {
+    const d = await gql(REF_Q, { l: PAGE, w: {
+      hero_id: { eq: f.hero },
+      game_mode: { eq: 'Normal' },
+      start_time: { gte: now - days * 86400 },
+      duration_s: { gte: 600 },
+      average_badge: rankFilter(f.rank),
+    } }, signal);
+    rows = (d.match_players || []).filter(r => !(r.abandon_match_time_s > 0));
+    if (rows.length >= REF_MIN) break;
+  }
+  const ref = { rows, days, model: rows.length >= 30 ? buildModel(rows) : null };
+  refCache.set(key, { ref, at: Date.now() });
+  return ref;
+}
+
+const poolKey = () => [state.hero, state.days, state.rank, state.min, state.mvp].join('|');
+
+async function getPool(signal, progress) {
+  const key = poolKey();
+  const hit = poolCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.pool;
+  const f = { ...state };
+  const [pool, ref] = await Promise.all([fetchPool(f, signal, progress), getReference(f, signal)]);
+  if (pool.rows.length) {
+    pool.model = ref.model || buildModel(ref.rows.concat(pool.rows));
+    pool.refDays = ref.days;
+    for (const r of pool.rows) scoreRow(r, pool.model.fits);
+  }
+  poolCache.set(key, { pool, at: Date.now() });
+  while (poolCache.size > 6) poolCache.delete(poolCache.keys().next().value);
+  return pool;
+}
+
+function rankRows(pool) {
+  const rows = state.wins ? pool.rows.filter(r => r.won) : pool.rows.slice();
+  const get = state.by === 'overall' ? r => r.score : r => r.z[state.by];
+  rows.sort((a, b) => get(b) - get(a) || b.start_time - a.start_time);
+  return rows;
+}
+
+async function loadDetails(top, signal) {
+  const need = top.filter(r => !detailCache.has(r.match_id)).map(r => r.match_id);
+  if (!need.length) return;
+  const d = await gql(DETAIL_Q, { w: { match_id: { in: need }, hero_id: { eq: state.hero } }, l: need.length + 5 }, signal);
+  for (const row of d.match_players || []) detailCache.set(row.match_id, row);
+}
+
+/* ---------- build export ---------- */
+// The game's "Paste Build" takes a CMsgHeroBuild protobuf, wrapped in a zstd frame, as base64.
+
+const pb = {
+  varint(n) {
+    const out = [];
+    if (n < 0) {                                   // negative int32: 64-bit two's complement
+      let v = BigInt.asUintN(64, BigInt(n));
+      while (v > 127n) { out.push(Number(v & 127n) | 128); v >>= 7n; }
+      out.push(Number(v));
+      return out;
+    }
+    while (n > 127) { out.push((n % 128) | 128); n = Math.floor(n / 128); }
+    out.push(n);
+    return out;
+  },
+  int: (field, v) => [...pb.varint(field * 8), ...pb.varint(v)],
+  bytes: (field, b) => [...pb.varint(field * 8 + 2), ...pb.varint(b.length), ...b],
+  str: (field, s) => pb.bytes(field, [...new TextEncoder().encode(s)]),
+  float: (field, v) => [...pb.varint(field * 8 + 5), ...new Uint8Array(new Float32Array([v]).buffer)],
+};
+
+// Stores the bytes uncompressed inside a valid zstd frame, which is all the game needs.
+function zstdFrame(data) {
+  const BLOCK = 131072;
+  const n = data.length;
+  const out = [0x28, 0xb5, 0x2f, 0xfd, 0xa0, n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (let at = 0; at < n || at === 0; at += BLOCK) {
+    const size = Math.min(BLOCK, n - at);
+    const head = (size << 3) | (at + size >= n ? 1 : 0);
+    out.push(head & 255, (head >>> 8) & 255, (head >>> 16) & 255, ...data.slice(at, at + size));
+  }
+  return out;
+}
+
+const PHASES = [['Early game (0-10 min)', 0, 600], ['Mid game (10-20 min)', 600, 1200], ['Late game (20+ min)', 1200, Infinity]];
+const POINT_COST = [1, 2, 5];
+
+function buildCode(r, d) {
+  const hero = catalog.heroById.get(state.hero);
+
+  // Every item bought, once, in purchase order. Items that left the build get a note.
+  const imbued = new Map();   // item -> the ability the player put it on
+  for (const it of d.items || []) if (it.imbued_ability_id) imbued.set(it.item_id, it.imbued_ability_id);
+  const bought = new Map();
+  for (const u of (d.upgrades || []).slice().sort((a, b) => a.game_time_s - b.game_time_s)) {
+    if (!catalog.items.has(u.item_id)) continue;
+    const seen = bought.get(u.item_id);
+    if (!seen) bought.set(u.item_id, { id: u.item_id, at: u.game_time_s, sold: u.sold_time_s });
+    else if (!u.sold_time_s) seen.sold = 0;
+  }
+  const categories = [];
+  for (const [name, from, to] of PHASES) {
+    const mods = [...bought.values()].filter(m => m.at >= from && m.at < to);
+    if (!mods.length) continue;
+    const perRow = Math.min(mods.length, 9);
+    const body = mods.flatMap(m => pb.bytes(1, [
+      ...pb.int(1, m.id),
+      ...(m.sold ? pb.str(2, `Sold or upgraded at ${clock(m.sold)}`) : []),
+      ...(imbued.has(m.id) ? pb.int(5, imbued.get(m.id)) : []),
+    ]));
+    categories.push(pb.bytes(1, [
+      ...body, ...pb.str(2, name),
+      ...pb.float(4, Math.max(2, perRow) * 110 + 4), ...pb.float(5, 156 * Math.ceil(mods.length / 9)),
+    ]));
+  }
+
+  // Skill order: the first time an ability shows up it is unlocked, then upgraded for 1, 2 and 5 points.
+  const steps = new Map();
+  const order = [];
+  for (const id of d.abilities || []) {
+    const step = steps.get(id) || 0;
+    steps.set(id, step + 1);
+    if (step > 3) continue;
+    order.push(pb.bytes(1, [
+      ...pb.int(1, id), ...pb.int(2, step === 0 ? 2 : 1), ...pb.int(3, step === 0 ? -1 : -POINT_COST[step - 1]),
+    ]));
+  }
+
+  const who = d.steam && d.steam.personaname ? ` by ${d.steam.personaname}` : '';
+  const message = [
+    ...pb.int(1, 1 + Math.floor(Math.random() * 2147483646)),
+    ...pb.int(2, state.hero),
+    ...pb.int(4, Math.floor(Date.now() / 1000)),
+    ...pb.str(5, `${hero.name} ${r.kills}/${r.deaths}/${r.assists} (match ${r.match_id})`),
+    ...pb.str(6, `Build from match ${r.match_id}${who}: ${r.won ? 'win' : 'loss'}, ${clock(r.duration_s)}, ${fmt(r.net_worth)} souls. Items are in purchase order.`),
+    ...pb.int(7, 0),
+    ...pb.int(8, 1),
+    ...pb.bytes(10, [...categories.flat(), ...(order.length ? pb.bytes(2, order.flat()) : [])]),
+  ];
+  return btoa(String.fromCharCode(...zstdFrame(message)));
+}
+
+/* ---------- rendering ---------- */
+
+const heroImg = hero => hero.images && (hero.images.icon_image_small_webp || hero.images.icon_hero_card_webp);
+
+function renderHeroes() {
+  $('#heroGrid').replaceChildren(...catalog.heroes.map(hero => {
+    const src = heroImg(hero);
+    const pic = src
+      ? h('img', { src, alt: '', width: 44, height: 44 })
+      : h('div', { class: 'ph', text: hero.name[0] });
+    return h('button', { type: 'button', class: 'hero', 'data-id': hero.id, 'data-name': hero.name.toLowerCase() },
+      pic, h('span', { text: hero.name }));
+  }));
+}
+
+// Reflects the selected hero on the picker button and in the grid.
+function renderHeroChoice() {
+  const hero = catalog.heroById.get(state.hero);
+  const src = hero && heroImg(hero);
+  $('#heroBtn').replaceChildren(...[
+    src && h('img', { src, alt: '' }),
+    h('span', { class: 'name', text: hero ? hero.name : 'Choose a hero' }),
+    h('span', { class: 'chev', 'aria-hidden': 'true', text: '▾' }),
+  ].filter(Boolean));
+  for (const tile of $('#heroGrid').children) tile.setAttribute('aria-pressed', String(Number(tile.dataset.id) === state.hero));
+}
+
+function setHeroPanel(open) {
+  $('#heroPanel').hidden = !open;
+  $('#heroBtn').setAttribute('aria-expanded', String(open));
+}
+
+function setStatus(kind, line, notes = [], action) {
+  const el = $('#status');
+  el.className = kind;
+  el.replaceChildren(...[
+    h('div', { class: 'line' }, kind === 'loading' && h('span', { class: 'spin' }), h('span', { text: line })),
+    ...notes.filter(Boolean).map(n => h('p', { class: 'note', text: n })),
+    action && h('button', { type: 'button', text: action.label, onclick: action.run }),
+  ].filter(Boolean));
+}
+
+function skeletons() {
+  $('#list').classList.remove('stale');
+  $('#list').replaceChildren(...[0, 1, 2].map(() => h('li', { class: 'skel' })));
+}
+
+function rankChip(badge) {
+  if (!badge) return null;
+  const tier = Math.floor(badge / 10), sub = badge % 10;
+  const rank = catalog.ranks.get(tier);
+  if (!rank) return null;
+  const src = rank.images && (rank.images[`subrank_${sub}_webp`] || rank.images.large_webp);
+  return h('span', { class: 'rank', title: 'Average rank of the lobby' },
+    src && h('img', { src, alt: '' }), `${rank.name} ${sub || ''}`.trim());
+}
+
+function itemTile(up) {
+  const it = catalog.items.get(up.item_id);
+  if (!it) return h('div', { class: 'item unknown', 'data-tip': `Unknown item ${up.item_id}`, text: '?' });
+  const slot = String(it.item_slot_type || '').toLowerCase();
+  const tip = `${it.name}\n${slot ? slot[0].toUpperCase() + slot.slice(1) : 'Item'} · tier ${it.item_tier}${it.cost ? ' · ' + fmt(it.cost) + ' souls' : ''}\nBought at ${clock(up.game_time_s)}`;
+  const src = it.shop_image_webp || it.image_webp;
+  if (!src) return h('div', { class: `item unknown ${slot}`, 'data-tip': tip, text: it.name[0] });
+  return h('div', { class: `item ${slot}${it.shop_image_webp ? '' : ' glyph'}`, 'data-tip': tip },
+    h('img', { src, alt: it.name, width: 46, height: 46 }));
+}
+
+// What the list is sorted by, for this game: the multiple of typical (or the score) and how rare it is.
+function rankBadge(r, pool) {
+  const hero = catalog.heroById.get(state.hero);
+  const who = `${rankWord(state.rank)} ${hero.name}`;
+  if (state.by === 'overall') {
+    const share = topShare(pool.model, 'overall', r.score);
+    return h('span', { class: 'score', title: `${OVERALL_HELP} Only ${fmtShare(share)} of ${who} games score this high.` },
+      'Score ', h('b', { text: r.score.toFixed(2) }), ` · top ${fmtShare(share)}`);
+  }
+  const key = state.by, st = STATS[key];
+  const share = topShare(pool.model, key, r.z[key]);
+  const show = v => key === 'kda' ? v.toFixed(1) : fmt(v);
+  const name = key === 'kda' ? 'KDA' : st.label.toLowerCase();
+  const title = `${show(st.val(r))} ${name} in ${clock(r.duration_s)}. A typical ${Math.round(r.duration_s / 60)}-minute ${who} game has about ${show(r.typ[key])}. Once match length is accounted for, only ${fmtShare(share)} of games do this well.`;
+  return h('span', { class: 'score', title },
+    r.rel[key] != null && h('b', { text: fmtRel(r.rel[key]) }), r.rel[key] != null && ' typical · ', `top ${fmtShare(share)}`);
+}
+
+function card(r, pos, pool) {
+  const d = detailCache.get(r.match_id);
+  const build = d ? (d.upgrades || []).filter(u => !u.sold_time_s).sort((a, b) => a.game_time_s - b.game_time_s) : [];
+  const tiles = build.map(itemTile);
+  while (tiles.length < 12) tiles.push(h('div', { class: 'item empty' }));
+
+  // The value, and under it how it compares with a typical game of the same length.
+  const stat = (key, label, value) => h('div', { class: 'stat' + (state.by === key ? ' hot' : '') },
+    h('dt', { text: label }),
+    h('dd', null, value, r.rel[key] != null && h('span', { class: 'rel', title: 'Compared with a typical game of the same length', text: fmtRel(r.rel[key]) })));
+  const copyBtn = h('button', { type: 'button', class: 'btn', text: 'Copy ID', onclick: () => copy(String(r.match_id), copyBtn) });
+  const exportBtn = build.length ? h('button', {
+    type: 'button', class: 'btn', text: 'Export build',
+    title: `Copies this build as a code. In game: pick ${catalog.heroById.get(state.hero).name}, open the Build Browser, create a new build, then Paste Build.`,
+    onclick: () => copy(buildCode(r, d), exportBtn, 'Copied, paste in game'),
+  }) : null;
+  const steam = d && d.steam;
+  const date = new Date(r.start_time * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+  return h('li', { class: 'card' },
+    h('div', { class: 'pos', text: String(pos) }),
+    h('div', null,
+      h('div', { class: 'head' },
+        h('span', { class: 'mid' }, h('small', { text: 'Match' }), h('strong', { text: String(r.match_id) })),
+        copyBtn,
+        exportBtn,
+        h('a', { class: 'btn primary', href: `https://statlocker.gg/match/${r.match_id}/summary`, target: '_blank', rel: 'noopener', text: 'Open on Statlocker ↗' }),
+        h('span', { class: 'grow' }),
+        rankBadge(r, pool),
+      ),
+      h('div', { class: 'meta' },
+        h('span', { class: 'player' },
+          steam && steam.avatar && h('img', { src: steam.avatar, alt: '' }),
+          steam && steam.personaname ? steam.personaname : 'Unknown player'),
+        h('span', { class: r.won ? 'win' : 'loss', text: r.won ? 'Win' : 'Loss' }),
+        r.mvp_rank === 1 && h('span', { class: 'mvp', text: 'MVP' }),
+        h('span', { text: clock(r.duration_s) }),
+        h('span', { text: date }),
+        rankChip(r.average_badge),
+      ),
+      h('div', { class: 'body' },
+        h('div', { class: 'items', 'aria-label': 'Final build' }, tiles),
+        h('dl', { class: 'stats' },
+          stat('souls', 'Souls', fmt(r.net_worth)),
+          stat('kills', 'Kills', fmt(r.kills)),
+          stat('deaths', 'Deaths', fmt(r.deaths)),
+          stat('assists', 'Assists', fmt(r.assists)),
+          stat('kda', 'KDA', r.kda.toFixed(1)),
+          stat('damage', 'Player dmg', fmt(r.max_player_damage)),
+          stat('obj', 'Obj dmg', fmt(r.max_boss_damage)),
+          stat('healing', 'Healing', fmt(r.max_player_healing)),
+          stat('cs', 'CS', fmt(r.last_hits)),
+          stat('denies', 'Denies', fmt(r.denies)),
+        ),
+      ),
+    ),
+  );
+}
+
+async function copy(text, btn, done = 'Copied') {
+  const label = btn.dataset.label || (btn.dataset.label = btn.textContent);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const ta = h('textarea', { style: 'position:fixed;opacity:0' });
+    ta.value = text; document.body.append(ta); ta.select();
+    try { document.execCommand('copy'); } finally { ta.remove(); }
+  }
+  btn.textContent = done;
+  setTimeout(() => { btn.textContent = label; }, 1600);
+}
+
+function renderResults(pool, ranked) {
+  const hero = catalog.heroById.get(state.hero);
+  const top = ranked.slice(0, TOP_N);
+  const list = $('#list');
+  list.classList.remove('stale');
+
+  if (!top.length) {
+    list.replaceChildren();
+    setStatus('', `No ranked ${hero.name} games match these filters.`,
+      ['Try a longer timeframe, a shorter match length, or turn off the MVP and wins filters.']);
+    return;
+  }
+
+  const m = pool.meta;
+  const of = m.mode === 'full' ? fmt(ranked.length) : `about ${compact(m.total)}`;
+  const notes = [];
+  if (m.mode === 'narrowed') {
+    const blind = state.by === 'healing' || state.by === 'obj'
+      ? ` ${METRICS[state.by].label} can't be searched for directly, so a few of its top games may be missing.` : '';
+    notes.push(`That pool is too large to rank in full, so these are the best of ${fmt(pool.rows.length)} candidates: the ${fmt(m.recent)} most recent games plus the standouts at every match length (most kills, assists or souls, and most souls with few deaths).${blind}`);
+  }
+  notes.push(`Stats climb faster late in a game, so each game is compared with typical ${rankWord(state.rank)} ${hero.name} games of the same length. The × figures show how far above typical a stat was. Games are ranked by how rare their result is for that length, so a short game needs a bigger multiple to rank high.`);
+  if (state.by === 'overall') notes.push(OVERALL_HELP);
+  if (state.by === 'kda') notes.push('Long games with almost no deaths tend to top this list: staying alive that long is rarer than a short, deathless stomp.');
+  if (pool.refDays > state.days) notes.push(`This timeframe has few games, so "typical" is based on the last ${pool.refDays} days.`);
+  const by = state.by === 'overall' ? 'overall score' : `${state.by === 'kda' ? 'KDA' : METRICS[state.by].label.toLowerCase()} for match length`;
+  setStatus('', `${hero.name}: top ${top.length} of ${of} ranked games, by ${by}`, notes);
+  list.replaceChildren(...top.map((r, i) => card(r, i + 1, pool)));
+}
+
+/* ---------- best heroes ---------- */
+
+function boardRow(x, i, cat) {
+  const hero = catalog.heroById.get(x.id);
+  const src = heroImg(hero);
+  const avg = x.avg[cat.key];
+  const value = cat.digits ? avg.toFixed(cat.digits) : fmt(avg);
+  const perMin = cat.perMin && x.avg[cat.perMin] != null ? ` (${fmt(x.avg[cat.perMin])} per minute)` : '';
+  const what = cat.key === 'kda' ? 'KDA' : cat.label.toLowerCase();
+  return h('li', null, h('button', {
+    type: 'button', class: 'pick',
+    title: `${hero.name} averages ${value} ${what} per game${perMin}, over ${fmt(x.games)} games. Click for their top matches.`,
+    onclick: () => openMatches(x.id, cat.by),
+  },
+    h('span', { class: 'n', text: String(i + 1) }),
+    src ? h('img', { src, alt: '', width: 38, height: 38 }) : h('span', { class: 'ph', text: hero.name[0] }),
+    h('span', { class: 'who' }, h('b', { text: hero.name }), h('small', { text: `${fmt(x.games)} games` })),
+    h('span', { class: 'val', text: value })));
+}
+
+function renderBoard(board, f) {
+  // Leave out heroes with too few games to average; short Eternus windows only have a handful per hero.
+  const median = quantile(board.heroes.map(x => x.games).sort(asc), 0.5);
+  const minGames = clamp(Math.round(median / 2), 5, MIN_HERO_GAMES);
+  const eligible = board.heroes.filter(x => x.games >= minGames);
+  $('#board').replaceChildren(...CATEGORIES.map(cat => {
+    const top = eligible.filter(x => Number.isFinite(x.avg[cat.key]))
+      .sort((a, b) => b.avg[cat.key] - a.avg[cat.key]).slice(0, 3);
+    return h('section', { class: 'cat', 'aria-label': cat.label },
+      h('h2', null, cat.label, h('small', { text: cat.note ? `avg per game · ${cat.note}` : 'avg per game' })),
+      top.length ? h('ol', null, top.map((x, i) => boardRow(x, i, cat))) : h('p', { class: 'empty', text: 'Not enough games.' }));
+  }));
+  setStatus('', `Best heroes: ${rankWord(f.rank)} games${f.min ? ` of ${f.min}+ minutes` : ''} from ${PERIOD[f.days]}`, [
+    `Each hero's average per game, from about ${fmt(board.matches)} ranked matches. Heroes with fewer than ${minGames} games are left out. Click a hero to see their top matches for that stat.`,
+    minGames < MIN_HERO_GAMES && 'Few games fall in this timeframe, so these averages are rough. A longer timeframe gives steadier results.',
+    board.sampledDays && `Below Eternus has too many games to average all at once, so these come from ${board.sampledDays} full days spread across the timeframe. That's still thousands of games per hero.`,
+    'Teammate healing is healing done to allies. Total healing also counts lifesteal and regeneration on yourself, which is what match cards show.',
+  ]);
+}
+
+async function searchBoard(my, signal) {
+  document.title = 'Best heroes · Deadlock Top Matches';
+  const f = { ...state };
+  if (!boardCache.has(boardKey(f))) $('#board').replaceChildren(...CATEGORIES.map(() => h('div', { class: 'skel' })));
+  setStatus('loading', "Averaging every hero's games");
+  const progress = (done, total) => {
+    if (my === runId && total > 1) setStatus('loading', `Averaging every hero's games: ${done} of ${total} parts loaded`);
+  };
+  try {
+    const board = await getBoard(f, signal, progress);
+    if (my !== runId) return;
+    renderBoard(board, f);
+  } catch (e) {
+    if (e.name === 'AbortError' || my !== runId) return;
+    $('#board').replaceChildren();
+    setStatus('error', e.message || 'Something went wrong.', [], { label: 'Try again', run: search });
+  }
+}
+
+// Shows the current view: title, tab state, and which filters apply (CSS hides the rest).
+function applyView() {
+  document.body.dataset.view = state.view;
+  const [title, em, intro] = VIEW_TEXT[state.view];
+  $('#title').replaceChildren(title, h('em', { text: em }));
+  $('#intro').textContent = intro;
+  for (const tab of document.querySelectorAll('.tab')) tab.setAttribute('aria-pressed', String(tab.dataset.view === state.view));
+  if (state.view === 'heroes') setHeroPanel(false);
+}
+
+// From a hero on the board to that hero's top matches for the same stat.
+function openMatches(heroId, by) {
+  Object.assign(state, { view: 'matches', hero: heroId, by });
+  syncForm();
+  renderHeroChoice();
+  applyView();
+  window.scrollTo(0, 0);
+  schedule();
+}
+
+/* ---------- search ---------- */
+
+async function search() {
+  const my = ++runId;
+  if (controller) controller.abort();
+  controller = new AbortController();
+  const signal = controller.signal;
+  if (state.view === 'heroes') return searchBoard(my, signal);
+  const hero = catalog.heroById.get(state.hero);
+  document.title = hero ? `${hero.name} · Deadlock Top Matches` : 'Deadlock Top Matches';
+
+  if (!hero) {
+    $('#list').replaceChildren();
+    setStatus('', 'Pick a hero to see their ten best games.');
+    return;
+  }
+  try {
+    if (poolCache.has(poolKey())) $('#list').classList.add('stale'); else skeletons();
+    setStatus('loading', 'Scanning ranked games');
+    const pool = await getPool(signal, msg => { if (my === runId) setStatus('loading', msg); });
+    if (my !== runId) return;
+    const ranked = rankRows(pool);
+    await loadDetails(ranked.slice(0, TOP_N), signal);
+    if (my !== runId) return;
+    renderResults(pool, ranked);
+  } catch (e) {
+    if (e.name === 'AbortError' || my !== runId) return;
+    $('#list').replaceChildren();
+    setStatus('error', e.message || 'Something went wrong.', [], { label: 'Try again', run: search });
+  }
+}
+
+function schedule() {
+  writeHash();
+  clearTimeout(timer);
+  timer = setTimeout(search, 200);
+}
+
+/* ---------- wiring ---------- */
+
+$('#by').replaceChildren(...Object.entries(METRICS).map(([k, m]) => h('option', { value: k, text: m.label })));
+syncForm();
+applyView();
+
+for (const tab of document.querySelectorAll('.tab')) tab.addEventListener('click', () => {
+  if (state.view === tab.dataset.view) return;
+  state.view = tab.dataset.view;
+  applyView();
+  if (state.view === 'matches' && catalog.heroes.length && !catalog.heroById.has(state.hero)) setHeroPanel(true);
+  schedule();
+});
+
+$('#filters').addEventListener('change', e => {
+  const t = e.target;
+  if (t.name === 'days' || t.name === 'min') state[t.name] = Number(t.value);
+  else if (t.name === 'rank' || t.name === 'by') state[t.name] = t.value;
+  else if (t.name === 'mvp' || t.name === 'wins') state[t.name] = t.checked ? 1 : 0;
+  schedule();
+});
+$('#heroBtn').addEventListener('click', () => {
+  const open = $('#heroPanel').hidden;
+  setHeroPanel(open);
+  if (open) $('#heroSearch').focus();
+});
+$('#heroGrid').addEventListener('click', e => {
+  const tile = e.target.closest('.hero');
+  if (!tile) return;
+  state.hero = Number(tile.dataset.id);
+  renderHeroChoice();
+  setHeroPanel(false);
+  $('#heroBtn').focus();
+  schedule();
+});
+$('#heroSearch').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  for (const tile of $('#heroGrid').children) tile.hidden = !!q && !tile.dataset.name.includes(q);
+});
+$('#heroPanel').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && catalog.heroById.has(state.hero)) { setHeroPanel(false); $('#heroBtn').focus(); }
+  if (e.key === 'Enter' && e.target.id === 'heroSearch') {
+    e.preventDefault();   // focus moves to the picker button below; don't let this Enter re-open it
+    const visible = [...$('#heroGrid').children].filter(t => !t.hidden);
+    if (visible.length === 1) visible[0].click();
+  }
+});
+window.addEventListener('hashchange', () => {
+  Object.assign(state, readHash());
+  syncForm();
+  renderHeroChoice();
+  applyView();
+  search();
+});
+
+async function init() {
+  setStatus('loading', 'Loading heroes and items');
+  try {
+    await loadCatalog();
+  } catch (e) {
+    setStatus('error', e.message, [], { label: 'Try again', run: init });
+    return;
+  }
+  renderHeroes();
+  renderHeroChoice();
+  setHeroPanel(state.view === 'matches' && !catalog.heroById.has(state.hero));
+  search();
+}
+init();
+</script>
+</body>
+</html>
