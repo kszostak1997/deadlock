@@ -280,7 +280,13 @@ def test_decompress_sniffs_format(tmp_path):
     import gzip
 
     demo = fetch.DEMO_MAGIC + b"w" * 500
+    import zstandard
+
+    zc = zstandard.ZstdCompressor()
+    two_frames = zc.compress(demo[:200]) + zstandard.ZstdCompressor(
+        write_content_size=False).compress(demo[200:])
     cases = {"raw": demo, "gz": gzip.compress(demo), "bz": bz2.compress(demo) + bz2.compress(b""),
+             "zst": zc.compress(demo), "zst2": two_frames,
              "bzpad": bz2.compress(demo) + b"\x00" * 100}
     for name, data in cases.items():
         src = tmp_path / f"{name}.in"
@@ -294,4 +300,9 @@ def test_decompress_sniffs_format(tmp_path):
     broken[len(broken) // 2] ^= 0xFF
     src.write_bytes(bytes(broken))
     with pytest.raises(ValueError, match="bzip2 data broken"):
+        fetch.decompress_bz2(src, tmp_path / "broken.dem")
+    broken = bytearray(zstandard.ZstdCompressor(write_checksum=True).compress(demo * 50))
+    broken[len(broken) // 2] ^= 0xFF
+    src.write_bytes(bytes(broken))
+    with pytest.raises(ValueError, match="zstd data broken"):
         fetch.decompress_bz2(src, tmp_path / "broken.dem")

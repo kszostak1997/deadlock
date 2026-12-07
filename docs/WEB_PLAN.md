@@ -22,7 +22,7 @@ run boon (native Python extension, minutes-long parses), so the work is split:
 - **Downloads**: the PC downloads each replay straight from Valve, only while Deadlock is
   *not* running, and parsing pauses during games too. Valve keeps replays ~10 days
   (unverified), so the PC must run at least that often. A replay is about 200 MB compressed
-  (measured: 217 MB for one ranked match, Dec 2026). Valve's CDN delivered ~40 Mbit/s and can
+  (measured: 217 MB for one ranked match, Dec 2026; zstd-compressed despite the `.dem.bz2` name). Valve's CDN delivered ~40 Mbit/s and can
   drop the connection near the end, so downloads resume with HTTP Range (about 45 s each). Parsing (CPU, minutes) is the real cost, which is why it waits for the game to close.
 - **AimCoach** keeps recording locally (`uv run aimcoach`); the agent uploads each session's
   aim report.

@@ -132,8 +132,9 @@ def _bz2_stream(fi, fo) -> tuple[int, Exception | None]:
 
 
 def decompress_bz2(src: Path, dst: Path) -> Path:
-    """Turn a downloaded replay into a .dem. Valve names them .dem.bz2, but the format is
-    sniffed from the first bytes (bzip2, gzip, zstd or an uncompressed demo)."""
+    """Turn a downloaded replay into a .dem. Valve names them .dem.bz2 but serves zstd
+    (seen Dec 2026), so the format is sniffed from the first bytes: zstd, bzip2, gzip or an
+    uncompressed demo."""
     tmp = dst.with_suffix(dst.suffix + ".part")
     with open(src, "rb") as f:
         head = f.read(16)
@@ -145,13 +146,19 @@ def decompress_bz2(src: Path, dst: Path) -> Path:
 
         with gzip.open(src, "rb") as fi, open(tmp, "wb") as fo:
             shutil.copyfileobj(fi, fo, 1 << 20)
-    elif head.startswith(_ZSTD):
+    elif head.startswith(_ZSTD):  # what Valve actually serves for Deadlock (Dec 2026)
+        import zstandard
+
+        # Streaming read: handles several frames, frames without a content size and big
+        # windows (up to 2 GiB) without loading the ~200 MB file into memory.
+        dctx = zstandard.ZstdDecompressor(max_window_size=1 << 31)
         try:
-            import zstandard
-        except ImportError as e:
-            raise ValueError("replay is zstd-compressed; run `uv add zstandard`") from e
-        with open(src, "rb") as fi, open(tmp, "wb") as fo:
-            zstandard.ZstdDecompressor().copy_stream(fi, fo)
+            with open(src, "rb") as fi, open(tmp, "wb") as fo:
+                with dctx.stream_reader(fi, read_across_frames=True) as r:
+                    shutil.copyfileobj(r, fo, 1 << 20)
+        except zstandard.ZstdError as e:
+            raise ValueError(f"zstd data broken ({tmp.stat().st_size} bytes decompressed): "
+                             f"{e}") from e
     elif head.startswith(_BZ2):
         with open(src, "rb") as fi, open(tmp, "wb") as fo:
             consumed, err = _bz2_stream(fi, fo)

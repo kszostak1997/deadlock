@@ -20,6 +20,8 @@ dependencies = [
     "pystray>=0.19; sys_platform == 'win32'",
     "pillow>=10; sys_platform == 'win32'",
     "python-multipart>=0.0.34",
+    # Valve serves Deadlock replays as zstd although the files are named .dem.bz2.
+    "zstandard>=0.23",
 ]
 
 [project.scripts]
