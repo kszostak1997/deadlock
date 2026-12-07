@@ -1,0 +1,29 @@
+// Cloudflare Worker "deadlock-coach": the website + API + database for ReplayCoach and AimCoach.
+// The heavy work (replay download, boon parsing, analysis, aim recording) runs on your PC
+// (`uv run deadlock-agent`), which pulls work from this Worker and pushes results back.
+// Setup: docs/DEPLOY.md.
+{
+  "name": "deadlock-coach",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Every request goes through the Worker first so the site password covers the pages too.
+    "run_worker_first": true
+  },
+  // No database_id: Wrangler 4.45+ creates the database on the first deploy and links it.
+  "d1_databases": [{ "binding": "DB", "database_name": "deadlock-coach" }],
+  // Replays are copied here as soon as Valve publishes them, so they never expire while the
+  // PC is off. The agent downloads them from here and they're deleted once it has them.
+  "r2_buckets": [{ "binding": "DEMOS", "bucket_name": "deadlock-demos" }],
+  // Look for new matches of tracked players every 15 minutes, even while the PC is off.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true }
+  // Secrets (dashboard > Worker > Settings > Variables and secrets, type "Secret"):
+  //   AGENT_TOKEN       required: shared with the PC agent
+  //   SITE_PASSWORD     optional: password for the whole site (any user name)
+  //   DEADLOCK_API_KEY  optional: deadlock-api key for the match-history check
+}

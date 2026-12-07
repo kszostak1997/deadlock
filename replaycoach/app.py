@@ -38,7 +38,10 @@ def cmd_run(paths: Paths, args) -> None:
 
     db = Database(paths.db)
     settings = _settings_loader(paths)
-    worker = Worker(Pipeline(db, paths, settings))
+    from deadlockweb.agent import game_running
+
+    worker = Worker(Pipeline(db, paths, settings),
+                    pause_when=lambda: settings().pause_while_playing and game_running())
     worker.start()
     try:
         uvicorn.run(create_app(paths), host="127.0.0.1", port=args.port or settings().web_port,

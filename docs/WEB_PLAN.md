@@ -1,7 +1,32 @@
 # Web version plan: ReplayCoach and AimCoach
 
-Status: proposal, 2026-12-07. Nothing here is built yet. **Decision needed from Kamil: hosting
-option (section 2) before any building starts.**
+Status: **decided 2026-12-07: Cloudflare + your PC** (section 0). Built: `cloud/` (Worker, D1,
+R2) and `deadlock-agent`; setup steps in [DEPLOY.md](DEPLOY.md). Sections 1-8 below are the
+original comparison, kept for reference.
+
+## 0. Decision: Cloudflare for the site, the PC for the heavy work
+
+Kamil wants to stay on Cloudflare and use his own PC as the compute. Cloudflare Workers can't
+run boon (native Python extension, minutes-long parses), so the work is split:
+
+- **Cloudflare Worker `deadlock-coach`**: the pages, a JSON API, D1 (players, matches,
+  reports, trends, aim sessions) and a cron every 15 minutes that finds new matches of
+  tracked players on deadlock-api and copies their replays into **R2** as soon as Valve
+  publishes them. Always on; costs nothing on the free tiers at this size.
+- **PC agent (`uv run deadlock-agent`)**: pulls players, queued matches, UI commands and
+  archived replays; runs the normal ReplayCoach pipeline; pushes reports, trends, aim
+  sessions and the metric catalog back. Push model: the PC only makes outgoing requests, so
+  no ports, tunnels or fixed IPs.
+- **Downloads**: the Worker grabs each replay into R2 right away, so it doesn't matter when
+  the PC is on, and nothing is lost to Valve's expiry (~10 days, unverified). The PC pulls
+  from R2 only while Deadlock is *not* running, and parsing pauses during games too. A replay
+  is an estimated 50-150 MB compressed (**unverified**); at 500 Mbit/s that's 1-3 seconds from
+  R2. Parsing (CPU, minutes) is the real cost, which is why it waits for the game to close.
+- **AimCoach** keeps recording locally (`uv run aimcoach`); the agent uploads each session's
+  aim report.
+- **Alternative considered**: a Cloudflare Tunnel to the PC's local dashboard. Simpler, but the
+  site is down whenever the PC is off. The Docker/VPS setup (sections 2-3) stays in the repo
+  as a fallback.
 
 Goal: both analyzers run on a hosted site that anyone can use with their Steam account, instead
 of `localhost`. Later, ReplayCoach, AimCoach and Top Matches become one website on one domain.

@@ -26,6 +26,8 @@ class Settings:
     bench_max_age_days: int = 30
     bench_include_pubs: bool = True
     web_port: int = 8766
+    # Don't download or parse while Deadlock is running; catch up after the game closes.
+    pause_while_playing: bool = True
 
     @classmethod
     def load(cls, path: Path) -> Settings:

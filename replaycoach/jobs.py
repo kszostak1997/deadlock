@@ -384,9 +384,14 @@ class Pipeline:
 class Worker:
     """Background thread: drains the queue and schedules polling, benchmark and cleanup."""
 
-    def __init__(self, pipeline: Pipeline, idle_s: float = 3.0):
+    def __init__(self, pipeline: Pipeline, idle_s: float = 3.0,
+                 pause_when: Callable[[], bool] | None = None):
         self.pipeline = pipeline
         self.idle_s = idle_s
+        # While this returns True (Deadlock is running) no jobs run, so parsing never costs
+        # frames; the backlog is worked off after the game closes.
+        self.pause_when = pause_when
+        self.paused = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last: dict[str, float] = {}
@@ -411,6 +416,17 @@ class Worker:
 
     def _run(self) -> None:
         while not self._stop.is_set():
+            try:
+                paused = bool(self.pause_when and self.pause_when())
+            except Exception:
+                paused = False
+            if paused != self.paused:
+                log.info("Deadlock is %s: jobs %s", "running" if paused else "closed",
+                         "paused" if paused else "resumed")
+                self.paused = paused
+            if paused:
+                self._stop.wait(15)
+                continue
             try:
                 self.tick()
                 ran = self.pipeline.run_pending(max_jobs=20)

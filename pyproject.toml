@@ -26,6 +26,7 @@ dependencies = [
 aimcoach = "aimcoach.app:main"
 replaycoach = "replaycoach.app:main"
 deadlock-web = "deadlockweb.app:main"
+deadlock-agent = "deadlockweb.agent:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

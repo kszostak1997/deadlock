@@ -10,3 +10,4 @@ scripts
 *.dem
 *.dem.bz2
 deploy/.env
+cloud
