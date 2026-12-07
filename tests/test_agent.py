@@ -15,6 +15,7 @@ DEMO = bz2.compress(b"PBDEMS2\x00" + b"\x00" * 64)
 class FakeWorker:
     def __init__(self):
         self.pushes = []
+        self.aim_pushes = []
         self.pull = {
             "players": [{"account_id": 106086685, "name": "Kamil", "active": 1, "added_at": 1.0}],
             "commands": [{"id": 7, "kind": "poll_players", "payload": {}}],
@@ -30,6 +31,9 @@ class FakeWorker:
         if req.url.path == "/api/agent/demo":
             return httpx.Response(200, content=DEMO)
         if req.url.path == "/api/agent/push":
+            if req.url.host == "aim":
+                self.aim_pushes.append(json.loads(req.content))
+                return httpx.Response(200, json={"ok": True})
             self.pushes.append(json.loads(req.content))
             return httpx.Response(200, json={"ok": True})
         return httpx.Response(404)
@@ -39,7 +43,8 @@ def test_sync_round_trip(tmp_path):
     fake = FakeWorker()
     paths = Paths(tmp_path / "rc").ensure()
     agent = CloudAgent("http://site", "tok", paths, None, is_playing=lambda: False,
-                       client=httpx.Client(transport=httpx.MockTransport(fake)))
+                       client=httpx.Client(transport=httpx.MockTransport(fake)),
+                       aim_url="http://aim")
     res = agent.sync_once()
     db = Database(paths.db)
     # Player mirrored, queued match created locally, replay pulled from R2, command done.
@@ -52,6 +57,9 @@ def test_sync_round_trip(tmp_path):
     assert first["done_commands"] == [7] and first["demos_taken"] == [555]
     assert first["matches"][0]["status"] == "pending" and "catalog" in first
     assert res["demos"] == 1
+    # The aim site gets its own heartbeat and catalog; aim sessions never go to the analyzer.
+    assert "catalog" in fake.aim_pushes[0] and "heartbeat" in fake.aim_pushes[0]
+    assert "aim_sessions" not in first
     # Second round: nothing changed, so nothing is re-sent.
     fake.pull = {"players": fake.pull["players"], "commands": [], "queued": [], "demos": []}
     agent.sync_once()

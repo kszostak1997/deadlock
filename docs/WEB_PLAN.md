@@ -1,7 +1,8 @@
 # Web version plan: ReplayCoach and AimCoach
 
-Status: **decided 2026-12-07: Cloudflare + your PC** (section 0). Built: `cloud/` (Worker, D1,
-R2) and `deadlock-agent`; setup steps in [DEPLOY.md](DEPLOY.md). Sections 1-8 below are the
+Status: **decided 2026-12-07: Cloudflare + your PC** (section 0). Built: `cloud/` (Workers
+`deadlock-analyzer` for ReplayCoach and `deadlock-aim` for AimCoach, D1, R2) and
+`deadlock-agent`; setup steps in [DEPLOY.md](DEPLOY.md). Sections 1-8 below are the
 original comparison, kept for reference.
 
 ## 0. Decision: Cloudflare for the site, the PC for the heavy work
@@ -9,8 +10,9 @@ original comparison, kept for reference.
 Kamil wants to stay on Cloudflare and use his own PC as the compute. Cloudflare Workers can't
 run boon (native Python extension, minutes-long parses), so the work is split:
 
-- **Cloudflare Worker `deadlock-coach`**: the pages, a JSON API, D1 (players, matches,
-  reports, trends, aim sessions) and a cron every 15 minutes that finds new matches of
+- **Cloudflare Workers `deadlock-analyzer` (ReplayCoach) and `deadlock-aim` (AimCoach)**,
+  each its own site for now: the pages, a JSON API, a D1 database each (players, matches,
+  reports, trends / aim sessions) and a cron every 15 minutes that finds new matches of
   tracked players on deadlock-api and copies their replays into **R2** as soon as Valve
   publishes them. Always on; costs nothing on the free tiers at this size.
 - **PC agent (`uv run deadlock-agent`)**: pulls players, queued matches, UI commands and

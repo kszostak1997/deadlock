@@ -4,7 +4,7 @@ const main = document.getElementById("main");
 const player = qs("player");
 
 async function render(msg = "") {
-  const [st, cat, matches] = await Promise.all([header("replay"), catalog(),
+  const [st, cat, matches] = await Promise.all([header("matches"), catalog(),
     api("/api/matches" + (player ? `?player=${encodeURIComponent(player)}` : ""))]);
   const players = st ? st.players : [];
   const name = (a) => (players.find((p) => p.account_id === a) || {}).name || a;
@@ -25,7 +25,7 @@ ${players.map((p) => `<tr><td><a href="?player=${p.account_id}">${esc(p.name || 
 <p><button id="check">Check for new matches now</button>
 <span class="muted">The site also checks every 15 minutes, even when your PC is off.</span></p>
 </section>
-<section><h2>Matches${player ? ` of ${esc(name(Number(player)))} · <a href="/replay.html">all</a>` : ""}</h2>
+<section><h2>Matches${player ? ` of ${esc(name(Number(player)))} · <a href="/">all</a>` : ""}</h2>
 <table><thead><tr><th>When</th><th>Player</th><th>Hero</th><th>Result</th><th>K/D/A</th><th>Length</th>
 <th>Status</th><th>Pro score</th><th></th></tr></thead><tbody>
 ${matches.map((m) => `<tr><td>${fmtTime(m.start_time)}</td><td>${esc(name(m.account_id))}</td>

@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "dev:analyzer": "wrangler dev -c analyzer/wrangler.jsonc --test-scheduled",
+    "dev:aim": "wrangler dev -c aim/wrangler.jsonc --port 8788",
+    "sync": "node sync-shared.mjs",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {

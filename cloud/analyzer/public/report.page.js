@@ -1,14 +1,14 @@
 import { api, catalog, esc, fmtDur, fmtMetric, fmtTime, header, hero, PLOT_CFG, PLOT_LAYOUT, qs, STATUS } from "./app.js";
 
 const main = document.getElementById("main");
-header("replay");
+header("matches");
 const [cat, data] = await Promise.all([catalog(), api(`/api/report?m=${qs("m")}&a=${qs("a")}`)]);
 const m = data.match || { match_id: qs("m") };
 const rep = data.report;
 const METRICS = Object.fromEntries((cat.replay_metrics || []).map((x) => [x.id, x]));
 const CATS = cat.replay_categories || {};
 
-let html = `<p><a href="/replay.html">← Matches</a></p>
+let html = `<p><a href="/">← Matches</a></p>
 <h1>Match ${esc(m.match_id)}${m.hero_id ? ` · ${esc(hero(cat, m.hero_id))}` : ""}
   ${m.result ? `<span class="${esc(m.result)}">· ${esc(m.result)}</span>` : ""}</h1>
 <p class="muted">${fmtTime(m.start_time)} · ${fmtDur(m.duration_s)} ·

@@ -1,11 +1,11 @@
 import { api, catalog, esc, fmtMetric, header, PLOT_CFG, PLOT_LAYOUT, qs } from "./app.js";
 
 const main = document.getElementById("main");
-header("aim");
+header("sessions");
 const [cat, s] = await Promise.all([catalog(), api(`/api/aim/report?s=${encodeURIComponent(qs("s"))}`)]);
 const rep = s && s.report;
 const M = cat.aim_metrics || [];
-let html = `<p><a href="/aim.html">← Sessions</a></p><h1>Aim report <span class="muted">session ${esc(qs("s"))}</span></h1>`;
+let html = `<p><a href="/">← Sessions</a></p><h1>Aim report <span class="muted">session ${esc(qs("s"))}</span></h1>`;
 if (!rep) {
   html += `<p class="muted">Not analysed yet.</p>`;
 } else {

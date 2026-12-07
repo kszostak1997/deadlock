@@ -1,21 +1,29 @@
-# Deploying the website (Cloudflare + your PC)
+# Deploying the websites (Cloudflare + your PC)
 
-The site runs on Cloudflare; your PC does the heavy work.
+Two sites on Cloudflare, one per tool, and your PC doing the heavy work:
+
+| Site | Worker | Code | URL |
+| --- | --- | --- | --- |
+| ReplayCoach | `deadlock-analyzer` | `cloud/analyzer` + `cloud/src/analyzer.js` | https://deadlock-analyzer.kszostak1997.workers.dev/ |
+| AimCoach | `deadlock-aim` | `cloud/aim` + `cloud/src/aim.js` | https://deadlock-aim.kszostak1997.workers.dev/ |
+| Top Matches | `deadlock-builds` | `top-matches/` (unchanged) | https://deadlock-builds.kszostak1997.workers.dev/ |
 
 ```
- Cloudflare (always on)                          Your PC (when it's on)
- ┌────────────────────────────────────┐          ┌──────────────────────────────────┐
- │ Worker "deadlock-coach" (cloud/)    │  pull    │ deadlock-agent                    │
- │  pages + API                        │◄─────────│  mirrors players, queued matches  │
- │  cron every 15 min:                 │  replays │  downloads replays from R2        │
- │   - new matches from deadlock-api   │─────────►│  ReplayCoach worker: parse+analyse│
- │   - copy their replays into R2      │  push    │  (paused while Deadlock runs)     │
- │ D1: players, matches, reports, aim  │◄─────────│  pushes reports, trends, aim      │
- │ R2: replays waiting for the PC      │          │ AimCoach (uv run aimcoach)        │
- └────────────────────────────────────┘          └──────────────────────────────────┘
+ Cloudflare (always on)                            Your PC (when it's on)
+ ┌──────────────────────────────────────┐          ┌──────────────────────────────────┐
+ │ deadlock-analyzer                     │  pull    │ deadlock-agent                    │
+ │  pages + API, D1 "deadlock-analyzer"  │◄─────────│  mirrors players, queued matches  │
+ │  cron every 15 min:                   │ replays  │  downloads replays from R2        │
+ │   - new matches from deadlock-api     │─────────►│  ReplayCoach worker: parse+analyse│
+ │   - copy their replays into R2        │  push    │  (paused while Deadlock runs)     │
+ │  R2 "deadlock-demos"                  │◄─────────│  pushes reports and trends        │
+ ├──────────────────────────────────────┤          │                                   │
+ │ deadlock-aim                          │  push    │  pushes aim reports               │
+ │  pages + API, D1 "deadlock-aim"       │◄─────────│ AimCoach (uv run aimcoach)        │
+ └──────────────────────────────────────┘          └──────────────────────────────────┘
 ```
 
-- The site, your reports and the match queue stay up when the PC is off.
+- The sites, your reports and the match queue stay up when the PC is off.
 - Replays are copied to R2 as soon as Valve publishes them, so they can't expire (Valve keeps
   them for roughly 10 days) while the PC is off. Once the PC has a replay, the R2 copy is
   deleted, so storage stays small.
@@ -24,35 +32,47 @@ The site runs on Cloudflare; your PC does the heavy work.
 
 ## 1. Cloudflare (once)
 
-1. **Create the Worker from the repo.** Dashboard → Workers & Pages → Create → Import a
-   repository → `kszostak1997/deadlock`.
-   - Project name: `deadlock-coach` (must match `cloud/wrangler.jsonc`).
-   - Root directory: `cloud`
-   - Build command: leave empty. Deploy command: `npx wrangler deploy`.
-   The first deploy creates the D1 database `deadlock-coach` and the R2 bucket
-   `deadlock-demos` by itself (Wrangler's automatic provisioning). If it complains instead,
-   create both by hand with those exact names (Storage & Databases → D1 / R2) and redeploy.
-2. **Secrets.** Worker → Settings → Variables and secrets → Add, type **Secret**:
-   - `AGENT_TOKEN`: a long random string (e.g. from a password manager). The PC uses it.
-   - `SITE_PASSWORD`: a password for the site (the browser asks; any user name works).
-     Recommended until there's Steam login, so strangers can't add players.
-   - `DEADLOCK_API_KEY`: your deadlock-api key (optional but strongly recommended: without
-     it the replay copy step only gets about one replay per 15 minutes).
-3. **R2** must be enabled on the account once (R2 → "Enable"; it may ask for a payment
-   method even for the free tier).
-4. **Clean up** the Workers that only mirror Top Matches: `deadlock-aim` and
-   `deadlock-analyzer` (Settings → Delete). Top Matches stays on `deadlock-builds`.
+You already have both Workers, connected to this repo. Change their build settings so each
+deploys its own folder instead of the Top Matches copy.
 
-The site is then at `https://deadlock-coach.<your-subdomain>.workers.dev`. Add yourself on the
-ReplayCoach page (paste your Steam profile link).
+**`deadlock-analyzer`** → Settings → Build → Build configuration:
+- Root directory: `cloud/analyzer`
+- Build command: *(empty)*
+- Deploy command: `npx wrangler deploy`
+- Production branch: `main`. Turn **off** "Builds for non-production branches" (that's
+  what produced the red "Preview creation failed" checks).
+
+**`deadlock-aim`** → the same, with root directory `cloud/aim`.
+
+Then:
+1. **R2**: open R2 in the dashboard once and enable it (it may ask for a payment method even
+   for the free tier).
+2. **Secrets** (Worker → Settings → Variables and secrets → Add → type **Secret**):
+
+   | Secret | `deadlock-analyzer` | `deadlock-aim` |
+   | --- | --- | --- |
+   | `AGENT_TOKEN` (one long random string, the same on both) | required | required |
+   | `SITE_PASSWORD` (browser asks for it; any user name) | recommended | recommended |
+   | `DEADLOCK_API_KEY` | recommended (without it only ~1 replay is archived per 15 min) | – |
+
+3. **Deploy**: Deployments → "Retry build" (or push anything to main). The first
+   `deadlock-analyzer` deploy creates the D1 database `deadlock-analyzer` and the R2 bucket
+   `deadlock-demos`; the first `deadlock-aim` deploy creates D1 `deadlock-aim` (Wrangler's
+   automatic provisioning). If a deploy complains about a missing database or bucket instead,
+   create it by hand with exactly that name (Storage & Databases → D1 / R2) and retry.
+
+Then open the ReplayCoach site and paste your Steam profile link under Players.
 
 ## 2. Your PC (once)
 
 ```
 git pull
 uv sync
-uv run deadlock-agent setup https://deadlock-coach.<your-subdomain>.workers.dev <AGENT_TOKEN>
+uv run deadlock-agent setup <AGENT_TOKEN>
 ```
+
+`setup` uses the two URLs above; pass `--analyzer-url` / `--aim-url` to point elsewhere, or
+`--aim-url ""` to skip AimCoach.
 
 ## 3. Your PC (each time you want it working)
 
@@ -73,7 +93,7 @@ ReplayCoach's settings.json turns the game pause off.
 
 | Service | Free | This site |
 | --- | --- | --- |
-| Workers | 100k requests/day | Pages, the agent syncing every 30 s (~3k/day), cron 96/day |
+| Workers | 100k requests/day | Pages, the agent syncing every 30 s (~6k/day for both sites), cron 96/day |
 | D1 | 5 GB, 5M rows read/day | Reports are tens of KB each |
 | R2 | 10 GB-month, 1M writes, 10M reads/month, free egress | Replays only sit there until the PC takes them |
 
@@ -81,11 +101,17 @@ ReplayCoach's settings.json turns the game pause off.
 
 ```
 cd cloud && npm install
-printf 'AGENT_TOKEN=test-token\nSITE_PASSWORD=pw\n' > .dev.vars
-npx wrangler dev --test-scheduled            # http://localhost:8787, cron at /__scheduled
-uv run deadlock-agent --home /tmp/rc setup http://127.0.0.1:8787 test-token
+for s in analyzer aim; do printf 'AGENT_TOKEN=test-token\nSITE_PASSWORD=pw\n' > $s/.dev.vars; done
+npx wrangler dev -c analyzer/wrangler.jsonc --port 8787 --inspector-port 9301 --test-scheduled
+npx wrangler dev -c aim/wrangler.jsonc --port 8788 --inspector-port 9302      # second terminal
+uv run deadlock-agent --home /tmp/rc setup test-token --analyzer-url http://127.0.0.1:8787 \
+    --aim-url http://127.0.0.1:8788
 uv run deadlock-agent --home /tmp/rc --once -v
-node --test cloud/test/*.test.js && uv run pytest
+npm test --prefix cloud && uv run pytest
+```
+
+Shared page files (`app.js`, `app.css`, Plotly) live in `cloud/shared/public`; after editing
+them run `node cloud/sync-shared.mjs` (a test fails if a site's copy is out of date).
 ```
 
 ## Alternative: one server running everything (Docker)

@@ -38,7 +38,7 @@ export function newMatches(history, known, player) {
 export async function checkPlayers(env, fetchImpl = fetch) {
   const db = env.DB;
   const { results: players } = await db.prepare("SELECT * FROM players WHERE active=1").all();
-  const headers = { "User-Agent": "deadlock-coach (cloudflare worker)", Accept: "application/json" };
+  const headers = { "User-Agent": "deadlock-analyzer (cloudflare worker)", Accept: "application/json" };
   if (env.DEADLOCK_API_KEY) headers["X-API-KEY"] = env.DEADLOCK_API_KEY;
   let queued = 0;
   for (const p of players) {
@@ -100,7 +100,7 @@ export async function archiveDemos(env, fetchImpl = fetch) {
     "AND EXISTS (SELECT 1 FROM matches m WHERE m.match_id=d.match_id AND " +
     "m.status IN ('queued','pending','metadata','downloading','error')) " +
     "ORDER BY d.match_id DESC LIMIT ?").bind(t, demosPerRun(env)).all();
-  const headers = { "User-Agent": "deadlock-coach (cloudflare worker)" };
+  const headers = { "User-Agent": "deadlock-analyzer (cloudflare worker)" };
   const apiHeaders = { ...headers, Accept: "application/json" };
   if (env.DEADLOCK_API_KEY) apiHeaders["X-API-KEY"] = env.DEADLOCK_API_KEY;
   let stored = 0;

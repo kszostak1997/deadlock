@@ -51,26 +51,30 @@ export const STATUS = {
   metadata_only: "Quick report only", error: "Error",
 };
 
+// Each site (deadlock-analyzer = ReplayCoach, deadlock-aim = AimCoach) says who it is and
+// where its siblings live in /api/state.
+const NAV = {
+  analyzer: { brand: "ReplayCoach", links: [["matches", "/", "Matches"], ["trends", "/trends.html", "Trends"]] },
+  aim: { brand: "AimCoach", links: [["sessions", "/", "Sessions"]] },
+};
+
 export async function header(active) {
-  const links = [["replay", "/replay.html", "ReplayCoach"], ["trends", "/trends.html", "Trends"],
-                 ["aim", "/aim.html", "AimCoach"]];
   const el = document.querySelector("header");
-  el.innerHTML = `<a class="brand" href="/" style="text-decoration:none"><strong>Deadlock coach</strong></a>
-    <nav>${links.map(([k, href, label]) =>
+  let st = null, err = "";
+  try { st = await api("/api/state"); } catch (e) { err = e.message; }
+  const nav = NAV[st?.site] || NAV.analyzer;
+  const links = st?.links || {};
+  const sib = [st?.site === "aim" ? ["ReplayCoach", links.analyzer] : ["AimCoach", links.aim],
+               ["Top Matches", links.top_matches]].filter(([, u]) => u);
+  const a = st?.agent;
+  const on = a && Date.now() / 1000 - a.last_seen < 180;
+  el.innerHTML = `<a class="brand" href="/" style="text-decoration:none"><strong>${nav.brand}</strong></a>
+    <nav>${nav.links.map(([k, href, label]) =>
       `<a href="${href}" class="${k === active ? "on" : ""}">${label}</a>`).join("")}</nav>
-    <span class="status" id="agent">…</span>`;
-  try {
-    const st = await api("/api/state");
-    const a = st.agent;
-    const on = a && Date.now() / 1000 - a.last_seen < 180;
-    document.getElementById("agent").innerHTML =
-      `<span class="dot ${on ? "on" : ""}"></span>PC ${on ? "online" : "offline"}` +
-      (a ? ` · seen ${ago(a.last_seen)}` : "") + (st.queued ? ` · ${st.queued} match(es) waiting` : "");
-    return st;
-  } catch (e) {
-    document.getElementById("agent").textContent = "API error: " + e.message;
-    return null;
-  }
+    <span class="status">${err ? "API error: " + esc(err) : `<span class="dot ${on ? "on" : ""}"></span>PC ${on ? "online" : "offline"}` +
+      (a ? ` · seen ${ago(a.last_seen)}` : "") + (st.queued ? ` · ${st.queued} match(es) waiting` : "")}</span>
+    ${sib.map(([label, u]) => `<a class="sibling" href="${esc(u)}">${label} ↗</a>`).join("")}`;
+  return st;
 }
 
 export const PLOT_LAYOUT = (title, extra) => Object.assign({ title, paper_bgcolor: "#1c1f25",

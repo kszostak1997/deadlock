@@ -1,4 +1,4 @@
-"""PC agent for the Cloudflare site (cloud/).
+"""PC agent for the Cloudflare sites (cloud/): deadlock-analyzer and deadlock-aim.
 
 The website, database and replay archive live on Cloudflare; the heavy work runs here.
 Every ``interval`` seconds the agent:
@@ -10,8 +10,9 @@ Every ``interval`` seconds the agent:
 4. pushes back match rows, reports, trends, aim sessions and the metric catalog.
 
 While Deadlock is running, jobs and replay downloads pause so the game isn't affected, and the
-agent runs at low CPU priority. ``deadlock-agent setup URL TOKEN`` saves the connection;
-``deadlock-agent`` runs it. Run it instead of ``replaycoach run`` (both would drain the same
+agent runs at low CPU priority. ``deadlock-agent setup TOKEN`` saves the connection to both
+sites (deadlock-analyzer for ReplayCoach, deadlock-aim for AimCoach); ``deadlock-agent`` runs
+it. Run it instead of ``replaycoach run`` (both would drain the same
 queue).
 """
 
@@ -69,8 +70,10 @@ def lower_priority() -> None:
 
 class CloudAgent:
     def __init__(self, url: str, token: str, replay: ReplayPaths, aim: AimPaths | None = None,
-                 client: httpx.Client | None = None, is_playing=game_running):
+                 client: httpx.Client | None = None, is_playing=game_running,
+                 aim_url: str | None = None):
         self.url = url.rstrip("/")
+        self.aim_url = aim_url.rstrip("/") if aim_url else None
         self.replay = replay
         self.aim = aim
         self.db = ReplayDb(replay.db)
@@ -92,6 +95,7 @@ class CloudAgent:
         for k in ("matches", "reports", "aim", "trends"):
             s.setdefault(k, {})
         s.setdefault("catalog", "")
+        s.setdefault("catalog_aim", "")
         return s
 
     def _save_state(self) -> None:
@@ -105,8 +109,8 @@ class CloudAgent:
         r.raise_for_status()
         return r.json()
 
-    def _post(self, path: str, body: dict) -> Any:
-        r = self.client.post(self.url + path, headers=self.headers, json=body)
+    def _post(self, path: str, body: dict, base: str | None = None) -> Any:
+        r = self.client.post((base or self.url) + path, headers=self.headers, json=body)
         r.raise_for_status()
         return r.json()
 
@@ -219,7 +223,7 @@ class CloudAgent:
                             changed_players.add(acct)
         for acct in changed_players:
             out["trends"].append({"account_id": acct, "body": self.trends(acct)})
-        out["aim_sessions"] = self.aim_sessions()
+        out["aim_sessions"] = self.aim_sessions() if self.aim_url else []
         return out
 
     def trends(self, acct: int) -> dict:
@@ -291,7 +295,6 @@ class CloudAgent:
             "matches": [row for _, _, row in c["matches"]],
             "reports": [rep for _, _, rep in c["reports"]],
             "trends": c["trends"],
-            "aim_sessions": [s for _, _, s in c["aim_sessions"]],
         }
         cat = self.catalog()
         if cat["version"] != self.state["catalog"]:
@@ -301,6 +304,13 @@ class CloudAgent:
         self._post("/api/agent/push", body)
         for i in range(0, len(reports), 5):
             self._post("/api/agent/push", {"reports": reports[i:i + 5]})
+        aim_body: dict[str, Any] = {}
+        if self.aim_url:
+            aim_body = {"heartbeat": body["heartbeat"],
+                        "aim_sessions": [s for _, _, s in c["aim_sessions"]]}
+            if cat["version"] != self.state["catalog_aim"]:
+                aim_body["catalog"] = cat
+            self._post("/api/agent/push", aim_body, base=self.aim_url)
         for key, stamp, _ in c["matches"]:
             self.state["matches"][key] = stamp
         for key, mtime, _ in c["reports"]:
@@ -309,6 +319,8 @@ class CloudAgent:
             self.state["aim"][sid] = stamp
         if "catalog" in body:
             self.state["catalog"] = cat["version"]
+        if "catalog" in aim_body:
+            self.state["catalog_aim"] = cat["version"]
         self._save_state()
         return {"commands": len(done), "demos": len(taken), "matches": len(c["matches"]),
                 "reports": len(reports), "aim": len(c["aim_sessions"]), "playing": playing}
@@ -319,16 +331,20 @@ def _config_path(paths: ReplayPaths) -> Path:
     return paths.home / "agent.json"
 
 
-def load_config(paths: ReplayPaths) -> tuple[str, str]:
-    url = os.environ.get("DEADLOCK_CLOUD_URL", "")
-    token = os.environ.get("DEADLOCK_AGENT_TOKEN", "")
-    if not (url and token):
-        try:
-            cfg = json.loads(_config_path(paths).read_text("utf-8"))
-            url, token = url or cfg.get("url", ""), token or cfg.get("token", "")
-        except (OSError, ValueError):
-            pass
-    return url, token
+ANALYZER_URL = "https://deadlock-analyzer.kszostak1997.workers.dev"
+AIM_URL = "https://deadlock-aim.kszostak1997.workers.dev"
+
+
+def load_config(paths: ReplayPaths) -> dict:
+    """{"url", "aim_url", "token"} from agent.json, overridden by DEADLOCK_ANALYZER_URL,
+    DEADLOCK_AIM_URL and DEADLOCK_AGENT_TOKEN."""
+    try:
+        cfg = json.loads(_config_path(paths).read_text("utf-8"))
+    except (OSError, ValueError):
+        cfg = {}
+    env = {"url": "DEADLOCK_ANALYZER_URL", "aim_url": "DEADLOCK_AIM_URL",
+           "token": "DEADLOCK_AGENT_TOKEN"}
+    return {k: os.environ.get(v) or cfg.get(k, "") for k, v in env.items()}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -342,9 +358,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--once", action="store_true", help="sync once and exit")
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd")
-    s = sub.add_parser("setup", help="save the site URL and agent token")
-    s.add_argument("url")
-    s.add_argument("token")
+    s = sub.add_parser("setup", help="save the agent token and the two site URLs")
+    s.add_argument("token", help="the AGENT_TOKEN secret set on both Workers")
+    s.add_argument("--analyzer-url", default=ANALYZER_URL)
+    s.add_argument("--aim-url", default=AIM_URL, help='"" to skip AimCoach')
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -352,16 +369,16 @@ def main(argv: list[str] | None = None) -> None:
     aim = AimPaths(Path(args.aim_home)) if args.aim_home else AimPaths.default()
 
     if args.cmd == "setup":
-        _config_path(replay).write_text(json.dumps({"url": args.url, "token": args.token}),
-                                        "utf-8")
+        cfg = {"url": args.analyzer_url, "aim_url": args.aim_url, "token": args.token}
+        _config_path(replay).write_text(json.dumps(cfg), "utf-8")
         print(f"saved to {_config_path(replay)}; now run: deadlock-agent")
         return
-    url, token = load_config(replay)
-    if not (url and token):
-        sys.exit("not set up: run `deadlock-agent setup https://<your-worker>.workers.dev TOKEN`")
+    cfg = load_config(replay)
+    if not (cfg["url"] and cfg["token"]):
+        sys.exit("not set up: run `deadlock-agent setup AGENT_TOKEN`")
 
     lower_priority()
-    agent = CloudAgent(url, token, replay, aim)
+    agent = CloudAgent(cfg["url"], cfg["token"], replay, aim, aim_url=cfg["aim_url"] or None)
     worker = None
     if not args.no_worker and not args.once:
         from replaycoach.jobs import Pipeline, Worker

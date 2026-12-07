@@ -1,38 +1,10 @@
-// deadlock-coach Worker: pages (static, in ./public), a JSON API for them, and the agent API
-// the PC uses to pull work and push results. See wrangler.jsonc and docs/DEPLOY.md.
-import { ensureSchema, kvGet, kvPut, now } from "./db.js";
+// Worker "deadlock-analyzer" (ReplayCoach): pages (analyzer/public), a JSON API for them, the
+// agent API the PC uses to pull work and push results, and the cron that queues new matches
+// and archives their replays in R2. See analyzer/wrangler.jsonc and docs/DEPLOY.md.
+import { bad, json, makeFetch, parseJSON, siteLinks } from "./common.js";
+import { ANALYZER_SCHEMA, ensureSchema, kvGet, kvPut, now } from "./db.js";
 import { archiveDemos, checkPlayers, demoKey } from "./ingest.js";
 import { parsePlayerInput } from "./steam.js";
-
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
-const bad = (msg, status = 400) => json({ error: msg }, status);
-
-function timingSafeEqual(a, b) {
-  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
-  return diff === 0;
-}
-
-function siteAuthorized(req, env) {
-  if (!env.SITE_PASSWORD) return true;
-  const h = req.headers.get("authorization") || "";
-  if (!h.toLowerCase().startsWith("basic ")) return false;
-  try {
-    const given = atob(h.slice(6)).split(":").slice(1).join(":");
-    return timingSafeEqual(given, env.SITE_PASSWORD);
-  } catch { return false; }
-}
-
-function agentAuthorized(req, env) {
-  const h = req.headers.get("authorization") || "";
-  return !!env.AGENT_TOKEN && h.startsWith("Bearer ") && timingSafeEqual(h.slice(7), env.AGENT_TOKEN);
-}
-
-const parseJSON = (s) => (s == null ? null : JSON.parse(s));
 
 // ---- site API (what the pages read and the forms post) ----------------------------------------
 async function siteApi(req, env, url, ctx) {
@@ -45,7 +17,8 @@ async function siteApi(req, env, url, ctx) {
     const queued = await db.prepare("SELECT COUNT(*) AS n FROM matches WHERE status='queued'").first();
     const demos = await db.prepare(
       "SELECT COUNT(*) AS n, COALESCE(SUM(size),0) AS bytes FROM demos WHERE status='stored'").first();
-    return json({ players, agent, catalog_ready: !!catalog, queued: queued.n, demos, now: now() });
+    return json({ site: "analyzer", links: siteLinks(env), players, agent,
+                  catalog_ready: !!catalog, queued: queued.n, demos, now: now() });
   }
   if (req.method === "GET" && p === "/api/catalog") {
     return json((await kvGet(db, "catalog")) || {});
@@ -68,16 +41,6 @@ async function siteApi(req, env, url, ctx) {
   if (req.method === "GET" && p === "/api/trends") {
     const row = await db.prepare("SELECT body FROM trends WHERE account_id=?").bind(Number(q.get("player"))).first();
     return json(row ? parseJSON(row.body) : null);
-  }
-  if (req.method === "GET" && p === "/api/aim/sessions") {
-    const { results } = await db.prepare(
-      "SELECT id, started_at, ended_at, status, n_events, summary, report IS NOT NULL AS has_report " +
-      "FROM aim_sessions ORDER BY started_at DESC LIMIT 200").all();
-    return json(results.map((r) => ({ ...r, summary: parseJSON(r.summary) })));
-  }
-  if (req.method === "GET" && p === "/api/aim/report") {
-    const row = await db.prepare("SELECT * FROM aim_sessions WHERE id=?").bind(q.get("s")).first();
-    return json(row ? { ...row, summary: parseJSON(row.summary), report: parseJSON(row.report) } : null);
   }
   if (req.method === "POST" && p === "/api/players") {
     const body = await req.json().catch(() => ({}));
@@ -164,15 +127,6 @@ async function agentApi(req, env, url) {
         "ON CONFLICT(account_id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at")
         .bind(tr.account_id, JSON.stringify(tr.body), t));
     }
-    for (const s of b.aim_sessions || []) {
-      stmts.push(db.prepare(
-        "INSERT INTO aim_sessions(id, started_at, ended_at, status, n_events, summary, report, updated_at) " +
-        "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET started_at=excluded.started_at, " +
-        "ended_at=excluded.ended_at, status=excluded.status, n_events=excluded.n_events, " +
-        "summary=excluded.summary, report=COALESCE(excluded.report, report), updated_at=excluded.updated_at")
-        .bind(s.id, s.started_at ?? null, s.ended_at ?? null, s.status ?? null, s.n_events ?? null,
-              JSON.stringify(s.summary ?? null), s.report == null ? null : JSON.stringify(s.report), t));
-    }
     // The PC has these replays (or the analysis), so the R2 copy can go.
     for (const mid of b.demos_taken || []) {
       if (env.DEMOS) await env.DEMOS.delete(demoKey(mid));
@@ -188,37 +142,13 @@ async function agentApi(req, env, url) {
   return bad("not found", 404);
 }
 
+const ensure = (db) => ensureSchema(db, ANALYZER_SCHEMA);
+
 export default {
-  async fetch(req, env, ctx) {
-    const url = new URL(req.url);
-    if (url.pathname === "/healthz") return json({ ok: true });
-    if (url.pathname.startsWith("/api/agent/")) {
-      if (!agentAuthorized(req, env)) return bad("bad or missing agent token", 401);
-      await ensureSchema(env.DB);
-      return agentApi(req, env, url);
-    }
-    if (!siteAuthorized(req, env)) {
-      return new Response("Password required", {
-        status: 401, headers: { "WWW-Authenticate": 'Basic realm="deadlock-coach"' },
-      });
-    }
-    if (url.pathname.startsWith("/api/")) {
-      // JSON only: a plain cross-site form can't send it, which stops CSRF on the POSTs.
-      if (req.method === "POST" && !(req.headers.get("content-type") || "").includes("application/json"))
-        return bad("expected application/json", 415);
-      await ensureSchema(env.DB);
-      try {
-        return await siteApi(req, env, url, ctx);
-      } catch (e) {
-        console.log(e.stack || String(e));
-        return bad("server error", 500);
-      }
-    }
-    return env.ASSETS.fetch(req);
-  },
+  fetch: makeFetch({ ensure, siteApi, agentApi }),
 
   async scheduled(event, env, ctx) {
-    await ensureSchema(env.DB);
+    await ensure(env.DB);
     ctx.waitUntil((async () => {
       const n = await checkPlayers(env);
       const d = await archiveDemos(env);

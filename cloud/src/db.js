@@ -1,5 +1,5 @@
-// D1 schema. Created on first use, so there is no migration step to run.
-const SCHEMA = [
+// D1 schemas (one database per Worker). Created on first use, so there is no migration step.
+export const ANALYZER_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS players (
      account_id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
      added_at REAL NOT NULL, active INTEGER NOT NULL DEFAULT 1, last_checked_at REAL)`,
@@ -14,9 +14,6 @@ const SCHEMA = [
      updated_at REAL, PRIMARY KEY (match_id, account_id))`,
   `CREATE TABLE IF NOT EXISTS trends (account_id INTEGER PRIMARY KEY, body TEXT NOT NULL,
      updated_at REAL)`,
-  `CREATE TABLE IF NOT EXISTS aim_sessions (
-     id TEXT PRIMARY KEY, started_at REAL, ended_at REAL, status TEXT, n_events INTEGER,
-     summary TEXT, report TEXT, updated_at REAL)`,
   `CREATE TABLE IF NOT EXISTS commands (
      id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL,
      created_at REAL NOT NULL, done_at REAL)`,
@@ -26,11 +23,18 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at REAL)`,
 ];
 
+export const AIM_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS aim_sessions (
+     id TEXT PRIMARY KEY, started_at REAL, ended_at REAL, status TEXT, n_events INTEGER,
+     summary TEXT, report TEXT, updated_at REAL)`,
+  `CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at REAL)`,
+];
+
 let ready = null;
 
-export function ensureSchema(db) {
+export function ensureSchema(db, schema) {
   if (!ready) {
-    ready = db.batch(SCHEMA.map((s) => db.prepare(s))).catch((e) => {
+    ready = db.batch(schema.map((s) => db.prepare(s))).catch((e) => {
       ready = null;
       throw e;
     });
