@@ -1,6 +1,6 @@
 // Worker "deadlock-analyzer" (ReplayCoach): pages (analyzer/public), a JSON API for them, the
 // agent API the PC uses to pull work and push results, and the cron that queues new matches
-// and archives their replays in R2. See analyzer/wrangler.jsonc and docs/DEPLOY.md.
+// and (if the optional R2 binding exists) archives their replays. See analyzer/wrangler.jsonc and docs/DEPLOY.md.
 import { bad, json, makeFetch, parseJSON, siteLinks } from "./common.js";
 import { ANALYZER_SCHEMA, ensureSchema, kvGet, kvPut, now } from "./db.js";
 import { archiveDemos, checkPlayers, demoKey } from "./ingest.js";

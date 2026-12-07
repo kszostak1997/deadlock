@@ -7,7 +7,7 @@ combined into one website later.
 | --- | --- | --- | --- |
 | **AimCoach** | `aimcoach/` | Aim and sensitivity coach from your mouse input plus replays | `uv run aimcoach` → http://127.0.0.1:8765 |
 | **ReplayCoach** | `replaycoach/` | Match replay analysis, benchmarked against Deadlock Night Shift pros | `uv run replaycoach` → http://127.0.0.1:8766 |
-| **Website** | `cloud/` + `deadlockweb/agent.py` | Both coaches online: Workers `deadlock-analyzer` (ReplayCoach) and `deadlock-aim` (AimCoach) with D1 and a replay archive in R2, plus your PC as the worker (`uv run deadlock-agent`) | [docs/DEPLOY.md](docs/DEPLOY.md) |
+| **Website** | `cloud/` + `deadlockweb/agent.py` | Both coaches online: Workers `deadlock-analyzer` (ReplayCoach) and `deadlock-aim` (AimCoach) with D1, plus your PC as the worker (`uv run deadlock-agent`) | [docs/DEPLOY.md](docs/DEPLOY.md) |
 | **Top Matches** | `top-matches/` | Static site: each hero's best ranked games and the best heroes per stat | Cloudflare Pages, see [top-matches/README.md](top-matches/README.md) |
 
 AimCoach and ReplayCoach share one Python project (`pyproject.toml`, `uv sync`) and the

@@ -13,10 +13,10 @@ Two sites on Cloudflare, one per tool, and your PC doing the heavy work:
  ┌──────────────────────────────────────┐          ┌──────────────────────────────────┐
  │ deadlock-analyzer                     │  pull    │ deadlock-agent                    │
  │  pages + API, D1 "deadlock-analyzer"  │◄─────────│  mirrors players, queued matches  │
- │  cron every 15 min:                   │ replays  │  downloads replays from R2        │
- │   - new matches from deadlock-api     │─────────►│  ReplayCoach worker: parse+analyse│
- │   - copy their replays into R2        │  push    │  (paused while Deadlock runs)     │
- │  R2 "deadlock-demos"                  │◄─────────│  pushes reports and trends        │
+ │  cron every 15 min:                   │          │  downloads replays from Valve     │
+ │   - queue new matches from            │          │  ReplayCoach worker: parse+analyse│
+ │     deadlock-api                      │  push    │  (paused while Deadlock runs)     │
+ │                                       │◄─────────│  pushes reports and trends        │
  ├──────────────────────────────────────┤          │                                   │
  │ deadlock-aim                          │  push    │  pushes aim reports               │
  │  pages + API, D1 "deadlock-aim"       │◄─────────│ AimCoach (uv run aimcoach)        │
@@ -24,9 +24,9 @@ Two sites on Cloudflare, one per tool, and your PC doing the heavy work:
 ```
 
 - The sites, your reports and the match queue stay up when the PC is off.
-- Replays are copied to R2 as soon as Valve publishes them, so they can't expire (Valve keeps
-  them for roughly 10 days) while the PC is off. Once the PC has a replay, the R2 copy is
-  deleted, so storage stays small.
+- The PC downloads each replay straight from Valve when it next runs. Valve keeps replays for
+  roughly 10 days (unverified), so the PC needs to run at least that often. An R2 archive that
+  removes this limit is built in but off, because R2 needs billing enabled (see the end).
 - Nothing downloads or parses while Deadlock is running; the backlog is worked off after the
   game closes, at low CPU priority.
 
@@ -45,25 +45,22 @@ deploys its own folder instead of the Top Matches copy.
 **`deadlock-aim`** → the same, with root directory `cloud/aim`.
 
 Then:
-1. **R2**: open R2 in the dashboard once and enable it (it may ask for a payment method even
-   for the free tier).
-2. **Secrets** (Worker → Settings → Variables and secrets → Add → type **Secret**):
+1. **Secrets** (Worker → Settings → Variables and secrets → Add → type **Secret**):
 
    | Secret | `deadlock-analyzer` | `deadlock-aim` |
    | --- | --- | --- |
    | `AGENT_TOKEN` (one long random string, the same on both) | required | required |
    | `SITE_PASSWORD` (browser asks for it; any user name) | recommended | recommended |
-   | `DEADLOCK_API_KEY` | recommended (without it only ~1 replay is archived per 15 min) | – |
+   | `DEADLOCK_API_KEY` | optional (higher deadlock-api rate limits) | – |
 
    Make the token on any machine: Linux/macOS `openssl rand -hex 32`, Windows PowerShell
    `-join ((1..32) | % { '{0:x2}' -f (Get-Random -Max 256) })`. All the Cloudflare steps are in
    the dashboard, so they work from any OS; only the agent below runs on the Windows gaming PC.
 
-3. **Deploy**: Deployments → "Retry build" (or push anything to main). The first
-   `deadlock-analyzer` deploy creates the D1 database `deadlock-analyzer` and the R2 bucket
-   `deadlock-demos`; the first `deadlock-aim` deploy creates D1 `deadlock-aim` (Wrangler's
+2. **Deploy**: Deployments → "Retry build" (or push anything to main). The first
+   `deadlock-analyzer` deploy creates the D1 database `deadlock-analyzer`; the first `deadlock-aim` deploy creates D1 `deadlock-aim` (Wrangler's
    automatic provisioning). If a deploy complains about a missing database or bucket instead,
-   create it by hand with exactly that name (Storage & Databases → D1 / R2) and retry.
+   create it by hand with exactly that name (Storage & Databases → D1) and retry.
 
 Then open the ReplayCoach site and paste your Steam profile link under Players.
 
@@ -99,7 +96,7 @@ ReplayCoach's settings.json turns the game pause off.
 | --- | --- | --- |
 | Workers | 100k requests/day | Pages, the agent syncing every 30 s (~6k/day for both sites), cron 96/day |
 | D1 | 5 GB, 5M rows read/day | Reports are tens of KB each |
-| R2 | 10 GB-month, 1M writes, 10M reads/month, free egress | Replays only sit there until the PC takes them |
+| R2 (off) | 10 GB-month, needs billing enabled | Optional replay archive: enable R2, uncomment `r2_buckets` in `cloud/analyzer/wrangler.jsonc`, push |
 
 ## Develop locally
 

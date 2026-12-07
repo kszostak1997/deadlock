@@ -1,7 +1,7 @@
 # Web version plan: ReplayCoach and AimCoach
 
 Status: **decided 2026-12-07: Cloudflare + your PC** (section 0). Built: `cloud/` (Workers
-`deadlock-analyzer` for ReplayCoach and `deadlock-aim` for AimCoach, D1, R2) and
+`deadlock-analyzer` for ReplayCoach and `deadlock-aim` for AimCoach, D1) and
 `deadlock-agent`; setup steps in [DEPLOY.md](DEPLOY.md). Sections 1-8 below are the
 original comparison, kept for reference.
 
@@ -13,17 +13,16 @@ run boon (native Python extension, minutes-long parses), so the work is split:
 - **Cloudflare Workers `deadlock-analyzer` (ReplayCoach) and `deadlock-aim` (AimCoach)**,
   each its own site for now: the pages, a JSON API, a D1 database each (players, matches,
   reports, trends / aim sessions) and a cron every 15 minutes that finds new matches of
-  tracked players on deadlock-api and copies their replays into **R2** as soon as Valve
-  publishes them. Always on; costs nothing on the free tiers at this size.
+  tracked players on deadlock-api and queues them. (An R2 replay archive is built
+  but off, since R2 needs billing.) Always on; costs nothing on the free tiers at this size.
 - **PC agent (`uv run deadlock-agent`)**: pulls players, queued matches, UI commands and
   archived replays; runs the normal ReplayCoach pipeline; pushes reports, trends, aim
   sessions and the metric catalog back. Push model: the PC only makes outgoing requests, so
   no ports, tunnels or fixed IPs.
-- **Downloads**: the Worker grabs each replay into R2 right away, so it doesn't matter when
-  the PC is on, and nothing is lost to Valve's expiry (~10 days, unverified). The PC pulls
-  from R2 only while Deadlock is *not* running, and parsing pauses during games too. A replay
-  is an estimated 50-150 MB compressed (**unverified**); at 500 Mbit/s that's 1-3 seconds from
-  R2. Parsing (CPU, minutes) is the real cost, which is why it waits for the game to close.
+- **Downloads**: the PC downloads each replay straight from Valve, only while Deadlock is
+  *not* running, and parsing pauses during games too. Valve keeps replays ~10 days
+  (unverified), so the PC must run at least that often. A replay is an estimated 50-150 MB
+  compressed (**unverified**); at 500 Mbit/s that's 1-3 seconds. Parsing (CPU, minutes) is the real cost, which is why it waits for the game to close.
 - **AimCoach** keeps recording locally (`uv run aimcoach`); the agent uploads each session's
   aim report.
 - **Alternative considered**: a Cloudflare Tunnel to the PC's local dashboard. Simpler, but the

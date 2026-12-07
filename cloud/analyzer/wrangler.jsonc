@@ -19,10 +19,11 @@
   },
   // No database_id: Wrangler 4.45+ creates the database on the first deploy and links it.
   "d1_databases": [{ "binding": "DB", "database_name": "deadlock-analyzer" }],
-  // Replays are copied here as soon as Valve publishes them, so they never expire while the
-  // PC is off. The agent downloads them from here and they're deleted once it has them.
-  "r2_buckets": [{ "binding": "DEMOS", "bucket_name": "deadlock-demos" }],
-  // Look for new matches of tracked players every 15 minutes, even while the PC is off.
+  // Optional replay archive (R2 needs billing enabled, so it's off). Without it the PC agent
+  // downloads each replay straight from Valve, which keeps them ~10 days. To turn it on, enable
+  // R2 and uncomment:
+  // "r2_buckets": [{ "binding": "DEMOS", "bucket_name": "deadlock-demos" }],
+  // Queue new matches of tracked players every 15 minutes, even while the PC is off.
   "triggers": { "crons": ["*/15 * * * *"] },
   "observability": { "enabled": true }
   // Secrets: AGENT_TOKEN (required), SITE_PASSWORD (optional), DEADLOCK_API_KEY (recommended)
