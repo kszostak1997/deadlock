@@ -55,6 +55,10 @@ Then:
    | `SITE_PASSWORD` (browser asks for it; any user name) | recommended | recommended |
    | `DEADLOCK_API_KEY` | recommended (without it only ~1 replay is archived per 15 min) | – |
 
+   Make the token on any machine: Linux/macOS `openssl rand -hex 32`, Windows PowerShell
+   `-join ((1..32) | % { '{0:x2}' -f (Get-Random -Max 256) })`. All the Cloudflare steps are in
+   the dashboard, so they work from any OS; only the agent below runs on the Windows gaming PC.
+
 3. **Deploy**: Deployments → "Retry build" (or push anything to main). The first
    `deadlock-analyzer` deploy creates the D1 database `deadlock-analyzer` and the R2 bucket
    `deadlock-demos`; the first `deadlock-aim` deploy creates D1 `deadlock-aim` (Wrangler's
