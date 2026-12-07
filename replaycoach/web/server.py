@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from aimcoach.deadlock import steam
 from aimcoach.deadlock.parse import boon_version
+from aimcoach.web.site import _base, site_ctx
 
 from ..analysis.catalog import CATEGORIES, METRICS, by_category, fmt
 from ..analysis.report import read_report
@@ -77,14 +78,16 @@ def create_app(paths: Paths | None = None) -> FastAPI:
                        hero=lambda h: hero_names().get(int(h), f"Hero {h}") if h else "?")
 
     def render(request: Request, name: str, **ctx):
-        return templates.TemplateResponse(request, name, {"page": name.split(".")[0], **ctx})
+        return templates.TemplateResponse(request, name, {"page": name.split(".")[0],
+                                                          **site_ctx(request), **ctx})
 
     def api() -> DeadlockApi:
         return pipeline.api()
 
     @app.get("/")
-    def index():
-        return RedirectResponse("/matches" if db.list_players() else "/players", 307)
+    def index(request: Request):
+        target = "/matches" if db.list_players() else "/players"
+        return RedirectResponse(_base(request) + target, 307)
 
     # ---- players ---------------------------------------------------------------------------
     @app.get("/players", response_class=HTMLResponse)
@@ -106,24 +109,24 @@ def create_app(paths: Paths | None = None) -> FastAPI:
                       local=local, q=q, results=results, error=error, msg=msg)
 
     @app.post("/players")
-    def add_player(text: str = Form(""), name: str = Form("")):
+    def add_player(request: Request, text: str = Form(""), name: str = Form("")):
         acct = parse_player_input(text)
         if acct is None:
-            return RedirectResponse(f"/players?q={text}", 303)
+            return RedirectResponse(_base(request) + f"/players?q={text}", 303)
         db.add_player(acct, name)
         db.enqueue("poll_player", {"account_id": acct}, dedupe_key=f"poll:{acct}")
-        return RedirectResponse(f"/players?msg=Added {name or acct}. Recent matches are on "
-                                "their way.", 303)
+        msg = f"Added {name or acct}. Recent matches are on their way."
+        return RedirectResponse(_base(request) + f"/players?msg={msg}", 303)
 
     @app.post("/players/{account_id}/remove")
-    def remove_player(account_id: int):
+    def remove_player(request: Request, account_id: int):
         db.remove_player(account_id)
-        return RedirectResponse("/players", 303)
+        return RedirectResponse(_base(request) + "/players", 303)
 
     @app.post("/players/{account_id}/poll")
-    def poll_now(account_id: int):
+    def poll_now(request: Request, account_id: int):
         db.enqueue("poll_player", {"account_id": account_id}, dedupe_key=f"poll:{account_id}")
-        return RedirectResponse("/matches", 303)
+        return RedirectResponse(_base(request) + "/matches", 303)
 
     # ---- matches ---------------------------------------------------------------------------
     def _rows(account_id: int | None):
@@ -183,7 +186,7 @@ def create_app(paths: Paths | None = None) -> FastAPI:
                       roster_path=str(paths.roster))
 
     @app.post("/benchmark/ids")
-    def set_ids(name: str = Form(...), ids: str = Form("")):
+    def set_ids(request: Request, name: str = Form(...), ids: str = Form("")):
         roster = load_roster(paths.roster)
         parsed = [parse_player_input(x) for x in ids.replace(";", ",").split(",") if x.strip()]
         for p in roster:
@@ -193,12 +196,12 @@ def create_app(paths: Paths | None = None) -> FastAPI:
         else:
             roster.append(Pro(name=name, account_ids=[i for i in parsed if i]))
         save_roster(paths.roster, roster)
-        return RedirectResponse("/benchmark", 303)
+        return RedirectResponse(_base(request) + "/benchmark", 303)
 
     @app.post("/benchmark/refresh")
-    def bench_refresh():
+    def bench_refresh(request: Request):
         db.enqueue("bench_poll", {}, dedupe_key="bench_poll")
-        return RedirectResponse("/benchmark", 303)
+        return RedirectResponse(_base(request) + "/benchmark", 303)
 
     # ---- jobs and settings -----------------------------------------------------------------
     @app.get("/jobs", response_class=HTMLResponse)
@@ -226,6 +229,6 @@ def create_app(paths: Paths | None = None) -> FastAPI:
                 else:
                     cur[f.name] = raw
         Settings(**cur).save(paths.settings)
-        return RedirectResponse("/settings?saved=1", 303)
+        return RedirectResponse(_base(request) + "/settings?saved=1", 303)
 
     return app

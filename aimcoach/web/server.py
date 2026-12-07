@@ -16,6 +16,7 @@ from ..db import Database
 from ..deadlock.parse import boon_version
 from ..jobs import retry_match
 from ..paths import Paths
+from .site import _base, site_ctx
 
 HERE = Path(__file__).parent
 
@@ -58,11 +59,12 @@ def create_app(paths: Paths | None = None) -> FastAPI:
         return Settings.load(paths.settings)
 
     def render(request: Request, name: str, **ctx):
-        return templates.TemplateResponse(request, name, {"page": name.split(".")[0], **ctx})
+        return templates.TemplateResponse(request, name, {"page": name.split(".")[0],
+                                                          **site_ctx(request), **ctx})
 
     @app.get("/")
-    def index():
-        return RedirectResponse("/matches", status_code=307)
+    def index(request: Request):
+        return RedirectResponse(_base(request) + "/matches", status_code=307)
 
     def _rows():
         matches = [dict(r) for r in db.list_matches()]
@@ -113,7 +115,7 @@ def create_app(paths: Paths | None = None) -> FastAPI:
                 else:
                     cur[f.name] = raw
         Settings(**cur).save(paths.settings)
-        return RedirectResponse("/settings?saved=1", status_code=303)
+        return RedirectResponse(_base(request) + "/settings?saved=1", status_code=303)
 
     @app.get("/coming/{name}", response_class=HTMLResponse)
     def coming(request: Request, name: str):

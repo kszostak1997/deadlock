@@ -4,13 +4,13 @@
 <p class="muted">New matches show up a few minutes after they end. The quick report (from match
 data) comes first; the full replay analysis follows once Valve publishes the replay.</p>
 {% if players|length > 1 %}
-<p>{% for p in players %}<a href="/matches?player={{ p.account_id }}">{{ p.name or p.account_id }}</a> · {% endfor %}
-  <a href="/matches">everyone</a></p>
+<p>{% for p in players %}<a href="{{ base }}/matches?player={{ p.account_id }}">{{ p.name or p.account_id }}</a> · {% endfor %}
+  <a href="{{ base }}/matches">everyone</a></p>
 {% endif %}
 <table>
   <thead><tr><th>When</th><th>Player</th><th>Hero</th><th>Result</th><th>K/D/A</th><th>Souls</th>
     <th>Length</th><th>Status</th><th>Pro score</th><th></th></tr></thead>
-  <tbody id="rows" hx-get="/matches/rows{{ '?player=%s' % player if player }}" hx-trigger="every 10s" hx-swap="innerHTML">
+  <tbody id="rows" hx-get="{{ base }}/matches/rows{{ '?player=%s' % player if player }}" hx-trigger="every 10s" hx-swap="innerHTML">
     {% include "_match_rows.html" %}
   </tbody>
 </table>

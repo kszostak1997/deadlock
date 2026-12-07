@@ -4,20 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AimCoach</title>
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/vendor/htmx.min.js"></script>
+  <link rel="stylesheet" href="{{ base }}/static/app.css">
+  <script src="{{ base }}/static/vendor/htmx.min.js"></script>
   {% block head %}{% endblock %}
 </head>
 <body>
   <header>
     <strong class="brand">AimCoach</strong>
     <nav>
-      <a href="/matches" class="{{ 'on' if page in ('matches',) }}">Matches</a>
-      <a href="/coming/trends" class="later">Trends</a>
-      <a href="/coming/coach" class="later">Coach</a>
-      <a href="/jobs" class="{{ 'on' if page == 'jobs' }}">Jobs</a>
-      <a href="/settings" class="{{ 'on' if page == 'settings' }}">Settings</a>
+      <a href="{{ base }}/matches" class="{{ 'on' if page in ('matches',) }}">Matches</a>
+      <a href="{{ base }}/coming/trends" class="later">Trends</a>
+      <a href="{{ base }}/coming/coach" class="later">Coach</a>
+      <a href="{{ base }}/jobs" class="{{ 'on' if page == 'jobs' }}">Jobs</a>
+      <a href="{{ base }}/settings" class="{{ 'on' if page == 'settings' }}">Settings</a>
     </nav>
+    {% if home_url %}<a class="sibling" href="{{ home_url }}">All tools</a>{% endif %}
+    <a class="sibling" href="{{ replay_url }}" title="ReplayCoach dashboard">ReplayCoach ↗</a>
   </header>
   <main>{% block main %}{% endblock %}</main>
 </body>

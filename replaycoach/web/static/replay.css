@@ -1,5 +1,4 @@
 /* ReplayCoach additions on top of AimCoach's app.css. */
-header .sibling { margin-left:auto; color:var(--muted); text-decoration:none; font-size:12px; }
 .pill.analyzed { background:#1f3b2c; color:var(--ok); }
 .pill.metadata, .pill.downloading, .pill.downloaded, .pill.parsed { background:#3b311f; color:var(--accent); }
 .win { color:var(--ok); } .loss { color:var(--bad); }

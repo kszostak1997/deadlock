@@ -7,12 +7,12 @@ same hero when there are enough samples. The roster below comes from Liquipedia;
 doesn't publish Steam ids, so add each player's account(s) once. The benchmark refreshes every
 6 hours. Without a deadlock-api key, replay links are limited to about 3 per hour, so it fills
 up slowly at first.</p>
-<form method="post" action="/benchmark/refresh"><button>Refresh now</button></form>
+<form method="post" action="{{ base }}/benchmark/refresh"><button>Refresh now</button></form>
 <p>Samples: {% for k, v in status.items() %}{{ v }} {{ k }}{{ ', ' if not loop.last }}{% else %}none yet{% endfor %}</p>
 {% if counts %}<p class="muted">By hero: {% for c in counts %}{{ hero(c.hero_id) }} ({{ c.kind }}): {{ c.n }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 
 <h2>Find a player's Steam account</h2>
-<form method="get" action="/benchmark">
+<form method="get" action="{{ base }}/benchmark">
   <input name="q" value="{{ q }}" placeholder="Steam name, e.g. a player from the list">
   <button>Search</button>
 </form>
@@ -28,12 +28,12 @@ up slowly at first.</p>
   <thead><tr><th>Player</th><th>Region</th><th>SteamID3(s), comma separated</th></tr></thead>
   {% for p in roster %}
   <tr><td>{{ p.name }}</td><td>{{ p.region }}</td>
-    <td><form class="inline" method="post" action="/benchmark/ids">
+    <td><form class="inline" method="post" action="{{ base }}/benchmark/ids">
       <input type="hidden" name="name" value="{{ p.name }}">
       <input name="ids" value="{{ p.account_ids | join(', ') }}" size="30">
       <button>Save</button></form></td></tr>
   {% endfor %}
-  <tr><td colspan="3"><form class="inline" method="post" action="/benchmark/ids">
+  <tr><td colspan="3"><form class="inline" method="post" action="{{ base }}/benchmark/ids">
     <input name="name" placeholder="Add player name"> <input name="ids" placeholder="SteamID3"> <button>Add</button></form></td></tr>
 </table>
 <p class="muted">Roster file: {{ roster_path }}</p>

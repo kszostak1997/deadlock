@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
@@ -29,13 +30,19 @@ class Settings:
     @classmethod
     def load(cls, path: Path) -> Settings:
         if not path.exists():
-            return cls()
+            return cls().with_env()
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return cls()
+            return cls().with_env()
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        return cls(**{k: v for k, v in raw.items() if k in known}).with_env()
+
+    def with_env(self) -> Settings:
+        """Server deployments pass secrets as env vars instead of settings.json."""
+        if key := os.environ.get("DEADLOCK_API_KEY"):
+            self.deadlock_api_key = key
+        return self
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

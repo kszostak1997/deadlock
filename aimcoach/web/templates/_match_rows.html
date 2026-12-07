@@ -9,7 +9,7 @@
   <td>{% if m.est_sensitivity %}{{ '%.3f' % m.est_sensitivity }}
       <span class="muted">({{ '%.5f' % m.deg_per_count }}°/count)</span>{% endif %}</td>
   <td>{% if m.status in ('mouse_only', 'error') %}
-    <button hx-post="/matches/{{ m.match_id }}/retry" hx-target="#rows">Retry</button>
+    <button hx-post="{{ base }}/matches/{{ m.match_id }}/retry" hx-target="#rows">Retry</button>
   {% endif %}</td>
 </tr>
 {% endfor %}

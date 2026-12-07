@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block head %}<script src="/static/shared/vendor/plotly.min.js"></script>{% endblock %}
+{% block head %}<script src="{{ base }}/static/shared/vendor/plotly.min.js"></script>{% endblock %}
 {% block main %}
 <h1>Trends</h1>
-<form method="get" action="/trends">
+<form method="get" action="{{ base }}/trends">
   <select name="player">{% for p in players %}<option value="{{ p.account_id }}" {{ 'selected' if p.account_id == player }}>{{ p.name or p.account_id }}</option>{% endfor %}</select>
   <select name="metric">{% for cat, ms in groups.items() %}<optgroup label="{{ CATEGORIES[cat] }}">
     {% for mm in ms %}<option value="{{ mm.id }}" {{ 'selected' if mm.id == metric }}>{{ mm.label }}</option>{% endfor %}</optgroup>{% endfor %}</select>

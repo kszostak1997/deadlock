@@ -6,7 +6,7 @@ minutes after the game closes; until then a match is analysed from the mouse alo
 <table>
   <thead><tr><th>When</th><th>Match</th><th>Length</th><th>Status</th><th>Sync</th>
     <th>Measured sens</th><th></th></tr></thead>
-  <tbody id="rows" hx-get="/matches/rows" hx-trigger="every 10s" hx-swap="innerHTML">
+  <tbody id="rows" hx-get="{{ base }}/matches/rows" hx-trigger="every 10s" hx-swap="innerHTML">
     {% include "_match_rows.html" %}
   </tbody>
 </table>

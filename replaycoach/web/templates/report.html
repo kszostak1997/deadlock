@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block head %}<script src="/static/shared/vendor/plotly.min.js"></script>{% endblock %}
+{% block head %}<script src="{{ base }}/static/shared/vendor/plotly.min.js"></script>{% endblock %}
 {% block main %}
-<p><a href="/matches">← Matches</a></p>
+<p><a href="{{ base }}/matches">← Matches</a></p>
 <h1>Match {{ m.match_id }}{% if m.hero_id %} · {{ hero(m.hero_id) }}{% endif %}
   {% if m.result %}<span class="{{ m.result }}">· {{ m.result }}</span>{% endif %}</h1>
 <p class="muted">{{ m.start_time | time }} · {{ m.duration_s | dur }} ·

@@ -2,7 +2,7 @@
 {% block main %}
 <h1>Settings</h1>
 {% if saved %}<p class="ok">Saved.</p>{% endif %}
-<form method="post" action="/settings">
+<form method="post" action="{{ base }}/settings">
   <fieldset><legend>Match data</legend>
     <label>deadlock-api key (optional, strongly recommended: lifts the ~3 replays/hour limit)
       <input name="deadlock_api_key" value="{{ s.deadlock_api_key }}" autocomplete="off"></label>
