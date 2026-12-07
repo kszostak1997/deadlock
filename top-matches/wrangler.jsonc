@@ -1,0 +1,10 @@
+// Cloudflare Workers static-assets config for the Top Matches site.
+// The Worker is "deadlock-builds" (root directory top-matches, deploy command
+// `npx wrangler deploy`). The name here must match the Worker's name in Cloudflare.
+{
+  "name": "deadlock-builds",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public"
+  }
+}
