@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from dataclasses import asdict, fields
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from ..analysis.catalog import GROUPS, by_group
+from ..analysis.catalog import fmt as aim_fmt
 from ..config import Settings
 from ..db import Database
 from ..deadlock.parse import boon_version
@@ -116,6 +119,18 @@ def create_app(paths: Paths | None = None) -> FastAPI:
                     cur[f.name] = raw
         Settings(**cur).save(paths.settings)
         return RedirectResponse(_base(request) + "/settings?saved=1", status_code=303)
+
+    @app.get("/sessions/{sid}", response_class=HTMLResponse)
+    def aim_report(request: Request, sid: str):
+        row = db.get_session(sid)
+        rep = None
+        if row is not None:
+            try:
+                rep = json.loads((Path(row["path"]) / "motor.json").read_text("utf-8"))
+            except (OSError, ValueError):
+                rep = None
+        return render(request, "aim_report.html", sid=sid, rep=rep, groups=by_group(),
+                      GROUPS=GROUPS, fmt=aim_fmt)
 
     @app.get("/coming/{name}", response_class=HTMLResponse)
     def coming(request: Request, name: str):

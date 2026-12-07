@@ -63,6 +63,7 @@ class Pipeline:
             "parse_demo": self.parse_demo,
             "sync_match": self.sync_match,
             "cleanup": self.cleanup,
+            "motor_session": self.motor_session,
         }
 
     # ---- helpers ---------------------------------------------------------------------------
@@ -229,8 +230,45 @@ class Pipeline:
             sync_offset_s=res.demo_t0_wall, sync_peak=res.peak,
             deg_per_count=res.deg_per_count, est_sensitivity=res.sensitivity(s.deadlock_yaw),
         )
+        # Re-run the mouse-only analysis with the measured deg/count.
+        self.db.enqueue("motor_session", {"session_id": sid}, dedupe_key=f"motor:{sid}")
         if self.on_match_ready:
             self.on_match_ready(mid)
+
+    def session_dpc(self, sid: str) -> tuple[float, str]:
+        """deg/count for a session: measured by sync, else from Settings, else sens 1.0."""
+        measured = [m["deg_per_count"] for m in self.db.list_matches()
+                    if m["session_id"] == sid and m["deg_per_count"]]
+        if measured:
+            return float(sorted(measured)[len(measured) // 2]), "measured from the replay"
+        s = self.settings()
+        if s.deg_per_count:
+            return s.deg_per_count, "from Settings"
+        return s.deadlock_yaw, "assumed (sensitivity 1.0; set yours in Settings)"
+
+    def motor_session(self, p: dict) -> None:
+        import json
+
+        from .analysis import motor
+
+        sid = p["session_id"]
+        row = self.db.get_session(sid)
+        if row is None:
+            raise Permanent(f"unknown session {sid}")
+        sess = load_session(Path(row["path"]))
+        if sess.mouse.is_empty():
+            return
+        dpc, source = self.session_dpc(sid)
+        t0 = int(sess.mouse["t_us"][0])
+        n_ms = (int(sess.mouse["t_us"][-1]) - t0) // 1000 + 1
+        look = motor.look_mask_from_context(sess.context, t0, n_ms)
+        s = self.settings()
+        rep = motor.analyze(sess.mouse, dpc, dpi=s.dpi, pad_width_cm=s.mousepad_width_cm,
+                            look=look, dpc_source=source)
+        out = Path(row["path"]) / "motor.json"
+        tmp = out.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rep), "utf-8")
+        tmp.replace(out)
 
     @staticmethod
     def _sync_one(session_dir: Path, mine: pl.DataFrame, tick_rate: float,

@@ -81,6 +81,7 @@ class SessionManager:
         self.db.finish_session(sid, rec.ended_wall or time.time(), stats.n_events)
         self.db.enqueue("fetch_session", {"session_id": sid},
                         delay_s=self.settings().fetch_delay_s, dedupe_key=f"fetch_session:{sid}")
+        self.db.enqueue("motor_session", {"session_id": sid}, dedupe_key=f"motor:{sid}")
         log.info("session %s finished: %d events, %d dropped", sid, stats.n_events,
                  stats.dropped)
 
@@ -142,6 +143,7 @@ def cmd_import_recording(paths: Paths, args) -> None:
     db.add_session(sid, meta["started_at"], str(paths.session_dir(sid)), "deadlock.exe",
                    "recorded")
     db.finish_session(sid, meta["ended_at"], meta["n_events"])
+    db.enqueue("motor_session", {"session_id": sid}, dedupe_key=f"motor:{sid}")
     if not args.no_fetch:
         db.enqueue("fetch_session", {"session_id": sid}, dedupe_key=f"fetch_session:{sid}")
     print(f"session {sid}: {meta['n_events']} events")

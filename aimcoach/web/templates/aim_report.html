@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block main %}
+<p><a href="{{ base }}/matches">← Matches</a></p>
+<h1>Aim report <span class="muted">session {{ sid }}</span></h1>
+{% if not rep %}
+<p class="muted">Not analysed yet. It runs right after a session is recorded; refresh in a
+minute.</p>
+{% else %}
+<p class="muted">Mouse-only analysis over {{ '%.0f' % rep.look_minutes }} minutes of mouse-look.
+Degrees per count {{ '%.5f' % rep.deg_per_count }}, {{ rep.dpc_source }}.
+Without the replay the target is inferred from where your aim came to rest, so treat these as
+estimates.</p>
+
+<h2>Recommendations</h2>
+{% if rep.recommendations %}
+<ul class="recs">
+{% for r in rep.recommendations %}
+  <li><strong>{{ r.kind | capitalize }}{% if r.change_pct is defined %}
+    {{ '%+.1f' % r.change_pct }}%{% endif %}</strong>
+    {% if r.confidence %}<span class="muted">({{ r.confidence }} confidence)</span>{% endif %}
+    : {{ r.why }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="muted">Nothing to change from this session.</p>
+{% endif %}
+
+{% for g, metrics in groups.items() %}
+<h2>{{ GROUPS[g] }}</h2>
+<table>
+  <thead><tr><th>Metric</th><th>You</th><th>Good</th><th></th></tr></thead>
+  <tbody>
+  {% for m in metrics %}
+  <tr><td>{{ m.label }}</td><td>{{ fmt(m.id, rep.metrics.get(m.id)) }}{% if m.unit and m.unit != '%' %} {{ m.unit }}{% endif %}</td>
+      <td class="muted">{{ m.good }}</td><td class="muted">{{ m.help }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endif %}
+{% endblock %}

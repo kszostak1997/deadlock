@@ -8,7 +8,8 @@
   <td>{% if m.sync_peak %}r = {{ '%.2f' % m.sync_peak }}{% endif %}</td>
   <td>{% if m.est_sensitivity %}{{ '%.3f' % m.est_sensitivity }}
       <span class="muted">({{ '%.5f' % m.deg_per_count }}°/count)</span>{% endif %}</td>
-  <td>{% if m.status in ('mouse_only', 'error') %}
+  <td>{% if m.session_id %}<a href="{{ base }}/sessions/{{ m.session_id }}">Aim report</a>{% endif %}
+    {% if m.status in ('mouse_only', 'error') %}
     <button hx-post="{{ base }}/matches/{{ m.match_id }}/retry" hx-target="#rows">Retry</button>
   {% endif %}</td>
 </tr>
@@ -21,7 +22,8 @@
   <td><span class="pill {{ 'recording' if s.status == 'recording' else 'mouse_only' }}">
     {{ 'Recording' if s.status == 'recording' else ('Looking for replays' if s.status in
        ('recorded', 'fetching') else 'Mouse-only') }}</span></td>
-  <td></td><td class="muted">{{ s.n_events }} events</td><td></td>
+  <td></td><td class="muted">{{ s.n_events }} events</td>
+  <td>{% if s.status != 'recording' %}<a href="{{ base }}/sessions/{{ s.id }}">Aim report</a>{% endif %}</td>
 </tr>
 {% endfor %}
 {% if not matches and not sessions %}
