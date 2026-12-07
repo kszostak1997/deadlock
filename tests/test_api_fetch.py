@@ -274,3 +274,24 @@ def test_download_replay_redownloads_when_bz2_is_corrupt(tmp_path):
     out = fetch.download_replay("http://h/1.dem.bz2", tmp_path / "1.dem", client,
                                 sleep=lambda s: None)
     assert out.read_bytes() == fetch.DEMO_MAGIC + b"q" * 3000
+
+
+def test_decompress_sniffs_format(tmp_path):
+    import gzip
+
+    demo = fetch.DEMO_MAGIC + b"w" * 500
+    cases = {"raw": demo, "gz": gzip.compress(demo), "bz": bz2.compress(demo) + bz2.compress(b""),
+             "bzpad": bz2.compress(demo) + b"\x00" * 100}
+    for name, data in cases.items():
+        src = tmp_path / f"{name}.in"
+        src.write_bytes(data)
+        assert fetch.decompress_bz2(src, tmp_path / f"{name}.dem").read_bytes() == demo, name
+    src = tmp_path / "junk.in"
+    src.write_bytes(b"\x01\x02\x03junk")
+    with pytest.raises(ValueError, match="01 02 03"):
+        fetch.decompress_bz2(src, tmp_path / "junk.dem")
+    broken = bytearray(bz2.compress(demo * 50))
+    broken[len(broken) // 2] ^= 0xFF
+    src.write_bytes(bytes(broken))
+    with pytest.raises(ValueError, match="bzip2 data broken"):
+        fetch.decompress_bz2(src, tmp_path / "broken.dem")

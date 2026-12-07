@@ -106,10 +106,63 @@ def scan_steam_cache(dirs: Iterable[Path], *, max_age_days: float = 14,
 
 
 # ---- 6. download + decompress ----------------------------------------------------------------
+_BZ2, _GZIP, _ZSTD = b"BZh", b"\x1f\x8b", b"\x28\xb5\x2f\xfd"
+
+
+def _bz2_stream(fi, fo) -> tuple[int, Exception | None]:
+    """Multi-stream bzip2 decode. Returns (compressed bytes consumed, error or None) instead
+    of raising, so a damaged tail can be reported precisely (and salvaged by the caller)."""
+    dec = bz2.BZ2Decompressor()
+    consumed = 0
+    while True:
+        block = dec.unused_data if dec.eof and dec.unused_data else fi.read(1 << 20)
+        if dec.eof:
+            if not block:
+                return consumed, None
+            if not block.startswith(_BZ2):  # trailing padding after the last stream
+                return consumed, None
+            dec = bz2.BZ2Decompressor()
+        elif not block:
+            return consumed, EOFError("compressed data ended before the end-of-stream marker")
+        try:
+            fo.write(dec.decompress(block))
+        except OSError as e:
+            return consumed, e
+        consumed += len(block) - len(dec.unused_data)
+
+
 def decompress_bz2(src: Path, dst: Path) -> Path:
+    """Turn a downloaded replay into a .dem. Valve names them .dem.bz2, but the format is
+    sniffed from the first bytes (bzip2, gzip, zstd or an uncompressed demo)."""
     tmp = dst.with_suffix(dst.suffix + ".part")
-    with bz2.open(src, "rb") as fi, open(tmp, "wb") as fo:
-        shutil.copyfileobj(fi, fo, 1 << 20)
+    with open(src, "rb") as f:
+        head = f.read(16)
+    size = src.stat().st_size
+    if head.startswith(DEMO_MAGIC):
+        shutil.copyfile(src, tmp)
+    elif head.startswith(_GZIP):
+        import gzip
+
+        with gzip.open(src, "rb") as fi, open(tmp, "wb") as fo:
+            shutil.copyfileobj(fi, fo, 1 << 20)
+    elif head.startswith(_ZSTD):
+        try:
+            import zstandard
+        except ImportError as e:
+            raise ValueError("replay is zstd-compressed; run `uv add zstandard`") from e
+        with open(src, "rb") as fi, open(tmp, "wb") as fo:
+            zstandard.ZstdDecompressor().copy_stream(fi, fo)
+    elif head.startswith(_BZ2):
+        with open(src, "rb") as fi, open(tmp, "wb") as fo:
+            consumed, err = _bz2_stream(fi, fo)
+        if err is not None:
+            out = tmp.stat().st_size
+            raise ValueError(f"bzip2 data broken at byte {consumed} of {size} "
+                             f"({out} bytes decompressed): {err}")
+    else:
+        tmp.unlink(missing_ok=True)
+        raise ValueError(f"unknown replay format, first bytes {head.hex(' ')} "
+                         f"({size} bytes)")
     check_demo(tmp)
     tmp.replace(dst)
     return dst
@@ -253,7 +306,10 @@ def download_replay(url: str, dest_dem: Path, client: httpx.Client | None = None
             try:
                 dem = decompress_bz2(bz, dest_dem)
             except (OSError, EOFError, ValueError) as e:
-                bz.unlink(missing_ok=True)
+                if bz.exists():  # keep the start of the broken file for inspection
+                    with open(bz, "rb") as fi:
+                        bz.with_suffix(".bad").write_bytes(fi.read(1 << 20))
+                    bz.unlink()
                 dest_dem.with_suffix(dest_dem.suffix + ".part").unlink(missing_ok=True)
                 if fresh:
                     raise ServerError(f"replay is corrupt after a fresh download: {e}") from e
