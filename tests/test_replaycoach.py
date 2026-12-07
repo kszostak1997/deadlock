@@ -15,7 +15,7 @@ from replaycoach.benchmark import compare as cmp
 from replaycoach.benchmark.roster import Pro, load_roster, save_roster
 from replaycoach.config import Settings
 from replaycoach.db import Database
-from replaycoach.deadlock.api import DeadlockApi, parse_history, parse_player_input
+from replaycoach.deadlock.api import DeadlockApi, RateLimited, parse_history, parse_player_input
 from replaycoach.deadlock.parse import load_parsed, parse_demo
 from replaycoach.jobs import Pipeline
 from replaycoach.paths import Paths
@@ -257,3 +257,19 @@ def test_pages_render(rpaths):
     assert "Dashes per minute" in c.get("/matches/555/111").text
     r = c.post("/players", data={"text": "76561197960265839"}, follow_redirects=False)
     assert r.status_code == 303
+
+
+def test_replay_url_asked_once_and_rate_limit_shows_waiting(rpaths):
+    api = FakeApi({})
+    pipe = _pipeline(rpaths, api)
+    pipe.db.add_player(F.ME)
+    pipe.db.upsert_match(555, F.ME, status="metadata")
+    assert pipe._replay_url(555) == pipe._replay_url(555)
+    assert sum(c.endswith("/salts") for c in api.calls) == 1
+
+    pipe.db.upsert_match(556, F.ME, status="metadata")
+    api.limiter.limits["salts"] = 1  # already spent above
+    with pytest.raises(RateLimited):
+        pipe.download_replay({"match_id": 556})
+    row = pipe.db.get_match(556, F.ME)
+    assert row["status"] == "metadata" and "waiting for a replay link" in row["error"]

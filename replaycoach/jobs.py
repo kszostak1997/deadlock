@@ -176,11 +176,31 @@ class Pipeline:
             if local:
                 fetch.import_local_replay(local, dest)
             else:
-                cached = fetch.scan_steam_cache(fetch.steam_cache_dirs(self.steam_path())).get(mid)
-                url = cached.url if cached else self.api().salts(mid).replay_url()
+                url = self._replay_url(mid)
                 fetch.download_replay(url, dest, self.http)
         self.db.update_match(mid, status="downloaded", demo_path=str(dest), error=None)
         self.db.enqueue("parse_demo", {"match_id": mid}, dedupe_key=f"parse:{mid}")
+
+    def _replay_url(self, mid: int) -> str:
+        """Replay URL, asked for once per match: salts calls are rate limited (3/hour without
+        an API key), so a retried download must not spend another one."""
+        saved = self.paths.match_dir(mid) / "replay_url.txt"
+        if saved.exists() and (url := saved.read_text("utf-8").strip()):
+            return url
+        cached = fetch.scan_steam_cache(fetch.steam_cache_dirs(self.steam_path())).get(mid)
+        if cached:
+            url = cached.url
+        else:
+            try:
+                url = self.api().salts(mid).replay_url()
+            except RateLimited as e:
+                # Show "waiting" instead of a download that looks stuck.
+                self.db.update_match(mid, status="metadata",
+                                     error=f"waiting for a replay link: {e}")
+                raise
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text(url, "utf-8")
+        return url
 
     def parse_demo(self, p: dict) -> None:
         mid = int(p["match_id"])
