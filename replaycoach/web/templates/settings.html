@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Settings</h1>
+{% if saved %}<p class="ok">Saved.</p>{% endif %}
+<form method="post" action="/settings">
+  <fieldset><legend>Match data</legend>
+    <label>deadlock-api key (optional, strongly recommended: lifts the ~3 replays/hour limit)
+      <input name="deadlock_api_key" value="{{ s.deadlock_api_key }}" autocomplete="off"></label>
+    <label>Check for new matches every (seconds)
+      <input name="poll_interval_s" type="number" value="{{ s.poll_interval_s }}"></label>
+    <label>When adding a player, pull matches from the last (days)
+      <input name="backfill_days" type="number" value="{{ s.backfill_days }}"></label>
+    <label>…but at most this many
+      <input name="backfill_max_matches" type="number" value="{{ s.backfill_max_matches }}"></label>
+    <label>Keep raw demos for (days)
+      <input name="demo_retention_days" type="number" value="{{ s.demo_retention_days }}"></label>
+    <p class="muted">Matches appear faster if your Steam account is friends with a deadlock-api
+      bot (or Patron): their match history is then refreshed straight from Steam.</p>
+  </fieldset>
+  <fieldset><legend>Pro benchmark</legend>
+    <label>Pro replays to analyse per hero
+      <input name="bench_matches_per_hero" type="number" value="{{ s.bench_matches_per_hero }}"></label>
+    <label>Only pro games from the last (days)
+      <input name="bench_max_age_days" type="number" value="{{ s.bench_max_age_days }}"></label>
+    <label><input type="checkbox" name="bench_include_pubs" {{ 'checked' if s.bench_include_pubs }}>
+      Also use the pros' public matches (league games alone are few)</label>
+  </fieldset>
+  <fieldset><legend>Detection overrides (blank = automatic)</legend>
+    <label>Steam folder <input name="steam_path" value="{{ s.steam_path }}"></label>
+    <label>Deadlock replay folder <input name="replay_folder" value="{{ s.replay_folder }}"></label>
+    <label>Dashboard port <input name="web_port" type="number" value="{{ s.web_port }}"></label>
+  </fieldset>
+  <button type="submit">Save</button>
+</form>
+<p class="muted">Data folder: {{ home }} · demo parser boon-deadlock {{ boon }}</p>
+<p class="muted">ReplayCoach only makes HTTP requests and reads files. It never touches the
+  Deadlock process.</p>
+{% endblock %}

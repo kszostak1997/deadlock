@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block head %}<script src="/static/shared/vendor/plotly.min.js"></script>{% endblock %}
+{% block main %}
+<h1>Trends</h1>
+<form method="get" action="/trends">
+  <select name="player">{% for p in players %}<option value="{{ p.account_id }}" {{ 'selected' if p.account_id == player }}>{{ p.name or p.account_id }}</option>{% endfor %}</select>
+  <select name="metric">{% for cat, ms in groups.items() %}<optgroup label="{{ CATEGORIES[cat] }}">
+    {% for mm in ms %}<option value="{{ mm.id }}" {{ 'selected' if mm.id == metric }}>{{ mm.label }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+  <button>Show</button>
+</form>
+<p class="muted">{{ METRICS[metric].help }}</p>
+<div id="ch" class="chart" style="height:400px"></div>
+{% if not hist %}<p class="muted">No analysed matches for this metric yet.</p>{% endif %}
+<script>
+const H = {{ hist | json | safe }}, med = {{ pro_median | json }};
+const tr = [{x:H.map((_, i) => i + 1), y:H.map(h => h.value), mode:'lines+markers', name:'You',
+  text:H.map(h => 'match ' + h.match_id), line:{color:'#e0a84a'}}];
+if (med !== null) tr.push({x:[1, Math.max(H.length, 2)], y:[med, med], mode:'lines', name:'Pro median',
+  line:{dash:'dash', color:'#5cc28a'}});
+Plotly.newPlot('ch', tr, {paper_bgcolor:'#1c1f25', plot_bgcolor:'#1c1f25', font:{color:'#e6e6e6'},
+  xaxis:{title:'match (oldest → newest)'}, title:{{ METRICS[metric].label | json | safe }}}, {displayModeBar:false, responsive:true});
+</script>
+{% endblock %}

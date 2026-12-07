@@ -1,0 +1,20 @@
+{% for m in matches %}
+<tr>
+  <td>{{ m.start_time | time }}</td>
+  <td>{{ m.player_name or m.account_id }}</td>
+  <td>{{ hero(m.hero_id) if m.hero_id }}</td>
+  <td class="{{ m.result }}">{{ m.result or '' }}</td>
+  <td>{% if m.kills is not none %}{{ m.kills }}/{{ m.deaths }}/{{ m.assists }}{% endif %}</td>
+  <td>{{ '{:,}'.format(m.net_worth) if m.net_worth }}</td>
+  <td>{{ m.duration_s | dur }}</td>
+  <td><span class="pill {{ m.status }}">{{ status_label(m.status) }}</span>
+    {% if m.error %}<div class="err">{{ m.error[:300] }}</div>{% endif %}</td>
+  <td>{% if m.score is not none %}{{ '%.0f' % m.score }}{% endif %}</td>
+  <td>{% if m.status in ('metadata', 'metadata_only', 'analyzed', 'downloading', 'downloaded', 'parsed') %}
+      <a href="/matches/{{ m.match_id }}/{{ m.account_id }}">Report</a>{% endif %}
+    {% if m.status in ('metadata_only', 'error') %}
+      <button hx-post="/matches/{{ m.match_id }}/retry" hx-target="#rows">Retry</button>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="10" class="muted">No matches yet. Add a player on the Players page, then play a game.</td></tr>
+{% endfor %}

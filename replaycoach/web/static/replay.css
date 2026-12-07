@@ -1,0 +1,22 @@
+/* ReplayCoach additions on top of AimCoach's app.css. */
+header .sibling { margin-left:auto; color:var(--muted); text-decoration:none; font-size:12px; }
+.pill.analyzed { background:#1f3b2c; color:var(--ok); }
+.pill.metadata, .pill.downloading, .pill.downloaded, .pill.parsed { background:#3b311f; color:var(--accent); }
+.win { color:var(--ok); } .loss { color:var(--bad); }
+.cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin:12px 0 20px; }
+.card { background:var(--panel); border:1px solid var(--line); padding:12px 14px; }
+.card .big { font-size:26px; font-weight:600; }
+.card .lbl { color:var(--muted); font-size:12px; }
+.gap { background:var(--panel); border-left:3px solid var(--bad); padding:10px 14px; margin:8px 0; }
+.gap .tip { color:var(--muted); }
+.bar { position:relative; height:8px; background:var(--line); border-radius:4px; min-width:120px; }
+.bar > span { position:absolute; left:0; top:0; bottom:0; border-radius:4px; background:var(--accent); }
+.bar > span.good { background:var(--ok); } .bar > span.bad { background:var(--bad); }
+section { margin:24px 0; }
+h2 { border-bottom:1px solid var(--line); padding-bottom:6px; }
+.chart { width:100%; height:300px; }
+.note { color:var(--muted); font-style:italic; }
+.inline { display:inline; }
+.inline input { display:inline-block; width:auto; }
+select { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:6px; }
+main a { color:var(--accent); }

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Players</h1>
+{% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
+<p class="muted">Add yourself (or anyone). New matches are pulled automatically every few
+minutes after they finish, and each one is evaluated on its own.</p>
+<form method="post" action="/players">
+  <label>Steam profile link, SteamID64, SteamID3, Statlocker link, or a name to search
+    <input name="text" value="{{ q }}" placeholder="https://steamcommunity.com/profiles/7656119…" autofocus></label>
+  <button type="submit">Add / search</button>
+</form>
+{% if local %}
+<form method="post" action="/players" style="margin-top:8px">
+  <input type="hidden" name="text" value="{{ local.account_id }}">
+  <input type="hidden" name="name" value="{{ local.persona_name }}">
+  <button type="submit">Add this PC's Steam account: {{ local.persona_name }}</button>
+</form>
+{% endif %}
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+{% if results %}
+<h2>Search results for “{{ q }}”</h2>
+<table>
+  {% for r in results %}
+  <tr><td>{{ r.personaname or r.name }}</td><td class="muted">{{ r.account_id }}</td>
+    <td><form method="post" action="/players"><input type="hidden" name="text" value="{{ r.account_id }}">
+      <input type="hidden" name="name" value="{{ r.personaname or '' }}"><button>Add</button></form></td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+<h2>Tracked</h2>
+<table>
+  <thead><tr><th>Player</th><th>SteamID3</th><th>Last check</th><th></th></tr></thead>
+  {% for p in players %}
+  <tr><td><a href="/matches?player={{ p.account_id }}">{{ p.name or p.account_id }}</a></td>
+    <td>{{ p.account_id }}</td><td>{{ p.last_polled_at | time }}</td>
+    <td><form class="inline" method="post" action="/players/{{ p.account_id }}/poll"><button>Check now</button></form>
+        <form class="inline" method="post" action="/players/{{ p.account_id }}/remove"><button>Stop tracking</button></form></td></tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">Nobody yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

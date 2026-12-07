@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReplayCoach</title>
+  <link rel="stylesheet" href="/static/shared/app.css">
+  <link rel="stylesheet" href="/static/replay.css">
+  <script src="/static/shared/vendor/htmx.min.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header>
+    <strong class="brand">ReplayCoach</strong>
+    <nav>
+      <a href="/matches" class="{{ 'on' if page in ('matches', 'report') }}">Matches</a>
+      <a href="/trends" class="{{ 'on' if page == 'trends' }}">Trends</a>
+      <a href="/benchmark" class="{{ 'on' if page == 'benchmark' }}">Pro benchmark</a>
+      <a href="/players" class="{{ 'on' if page == 'players' }}">Players</a>
+      <a href="/jobs" class="{{ 'on' if page == 'jobs' }}">Jobs</a>
+      <a href="/settings" class="{{ 'on' if page == 'settings' }}">Settings</a>
+    </nav>
+    <a class="sibling" href="http://127.0.0.1:8765/" title="AimCoach dashboard, if it is running">AimCoach ↗</a>
+  </header>
+  <main>{% block main %}{% endblock %}</main>
+</body>
+</html>

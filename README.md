@@ -1,3 +1,36 @@
+# Deadlock coaching tools
+
+Two separate apps in one repo, sharing the Deadlock plumbing:
+
+- **AimCoach** (`aimcoach/`): aim and sensitivity coach from your mouse input plus replays.
+- **ReplayCoach** (`replaycoach/`): full match analysis from replays, benchmarked against
+  Deadlock Night Shift pros. Plan: [docs/REPLAYCOACH_PLAN.md](docs/REPLAYCOACH_PLAN.md).
+
+## ReplayCoach
+
+```
+uv sync
+uv run replaycoach         # job worker + dashboard on http://127.0.0.1:8766
+```
+
+1. **Players** page: paste your Steam profile link (or SteamID, or search a name), or click
+   "Add this PC's Steam account".
+2. Play. Every few minutes ReplayCoach checks your match history; a new match gets a quick
+   report from match data first, then the full replay analysis once Valve publishes the replay.
+3. **Matches** → **Report**: pro score per category, the three biggest gaps to the pros, and
+   every metric (economy, soul denies, items and actives, abilities, movement techs, combat)
+   with the pro median and your percentile. **Trends** shows a metric across your games.
+4. **Pro benchmark**: the Night Shift roster (from Liquipedia). Add each pro's SteamID3 once;
+   their league games and recent public games are analysed with the same code.
+
+A deadlock-api key (Settings) is strongly recommended: without one, replay links are limited to
+about 3 per hour. Data lives in `%LOCALAPPDATA%\ReplayCoach\`. Other commands:
+`replaycoach add-player ID`, `replaycoach import-demo 123.dem --player ID`, `replaycoach work`.
+
+Not yet verified on a real replay (the build sandbox can't reach the API or Valve): boon's
+internal names for movement abilities and items, whether `ability_ticks` reports every dash
+charge, world units per metre, and the metadata JSON shape. See the plan's "Verify early".
+
 # AimCoach
 
 A Deadlock aim coach and sensitivity analyzer for Windows. It records your real matches

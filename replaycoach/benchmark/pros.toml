@@ -1,0 +1,216 @@
+# Deadlock Night Shift pro roster used as the benchmark.
+#
+# Player names come from Liquipedia (Night Shift #45 NA, 2026-07-02, and #42 EU, 2026-06-10).
+# Liquipedia does not publish Steam ids, so `account_ids` start empty. Fill them in on the
+# Benchmark page (it searches Steam names for you) or here: SteamID3 numbers, several per
+# player if they use more than one account. Players without ids are ignored.
+
+[[pro]]
+name = "Arctic"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "cobz"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "dew"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "DMB"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "eidorian"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "fishcake"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "fl0z"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Geo"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Jarate"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "JonJon"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Lefaa"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Lomein"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "LordNM"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Maht"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Poppers"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "recon"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "rhino"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Saiah"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Spooky"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Stryde"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "Zeno"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "AVG"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "gibz"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "TANNER"
+region = "NA"
+account_ids = []
+
+[[pro]]
+name = "arzo"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "empty dreams"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "Happex"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "obikym"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "overseas"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "saintmxsm"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "sanya_sniper"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "Tas"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "together"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "Werkom"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "oses"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "Dimov"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "vraic"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "cosmetical"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "lystic"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "Hoot"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "freemok"
+region = "EU"
+account_ids = []
+
+[[pro]]
+name = "Zerggy"
+region = "EU"
+account_ids = []
