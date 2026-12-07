@@ -11,7 +11,7 @@ combined into one website later.
 
 AimCoach and ReplayCoach share one Python project (`pyproject.toml`, `uv sync`) and the
 Deadlock plumbing in `aimcoach/deadlock/`. Top Matches is a single HTML file with no build.
-ReplayCoach plan: [docs/REPLAYCOACH_PLAN.md](docs/REPLAYCOACH_PLAN.md).
+ReplayCoach plan: [docs/REPLAYCOACH_PLAN.md](docs/REPLAYCOACH_PLAN.md). Web version plan: [docs/WEB_PLAN.md](docs/WEB_PLAN.md).
 
 ## ReplayCoach
 
