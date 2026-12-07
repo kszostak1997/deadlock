@@ -33,8 +33,21 @@ if (!rep) {
       <div class="tip">${esc(g.tip)}</div></div>`).join("")}</section>`;
   }
   for (const n of rep.notes || []) html += `<p class="note">${esc(n)}</p>`;
+  const P = rep.charts && rep.charts.plays;
+  if (P) {
+    const ca = rep.charts.checks_active || {};
+    const mmss = (t) => `${Math.floor(t)}:${String(Math.round((t % 1) * 60)).padStart(2, "0")}`;
+    html += `<section id="plays"><h2>Plays</h2><p class="muted">Moments worth rewatching. Red = mistake
+      (more ! = worse), green = good play.${ca.tools && ca.tools.length ? ` Checked for ${esc(ca.hero || "your hero")}:
+      ${esc(ca.tools.join(", "))}.` : ""}</p>${P.rows.length ? `<table class="plays">${P.rows.map((p) => `<tr>
+      <td>${mmss(p.t)}</td><td style="color:${p.kind === "bad" ? "#e06a5a" : "#5cc28a"}">${p.kind === "bad" ? "!".repeat(p.severity) : "✓"}</td>
+      <td><strong>${esc(p.title)}</strong>${p.detail ? ` <span class="muted">${esc(p.detail)}</span>` : ""}
+      ${p.tip && p.kind === "bad" ? `<div class="tip">${esc(p.tip)}</div>` : ""}</td></tr>`).join("")}</table>`
+      : `<p class="muted">No flagged moments in this match.</p>`}</section>`;
+  }
   for (const [k, label] of Object.entries(CATS)) {
-    const rows = (cat.replay_metrics || []).filter((x) => x.category === k && x.id in rep.metrics);
+    const rows = (cat.replay_metrics || []).filter((x) => x.category === k && x.id in rep.metrics
+      && !(x.id.startsWith("play_") && !rep.metrics[x.id]));
     if (!rows.length) continue;
     html += `<section id="${k}"><h2>${esc(label)}</h2><table><thead><tr><th>Metric</th><th>You</th>
       <th>Pro median</th><th>Pro middle half</th><th>vs pros</th></tr></thead>

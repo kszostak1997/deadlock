@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from .plays import CHECKS
+
 
 @dataclass(frozen=True)
 class Metric:
@@ -30,6 +32,8 @@ CATEGORIES = {
     "abilities": "Abilities",
     "movement": "Movement",
     "combat": "Combat and survival",
+    "decisions": "Decision making (play checks)",
+    "map": "Map pickups",
 }
 
 _M = [
@@ -254,6 +258,50 @@ _HELP = {
     "objective_damage_per_min": "Damage to guardians, walkers, shrines and the patron per "
                                 "minute.",
 }
+# ---- decisions: one summary score plus a count per play check ------------------------------
+_M += [
+    Metric("play_score", "Play score", "decisions", "", weight=3, fmt="{:.0f}",
+           help="100 minus points for each bad play (3 minor, 6 major, 10 critical) plus 3 "
+                "per good play, scaled to a 30-minute match, 0-100.",
+           tip="Open the Plays timeline: each red line is a moment to rewatch."),
+    Metric("bad_plays_per_10", "Bad plays per 10 min", "decisions", "/10min", better="low",
+           weight=2, fmt="{:.1f}", help="Every bad play the checks found, per 10 minutes."),
+    Metric("critical_plays_per_10", "Critical mistakes per 10 min", "decisions", "/10min",
+           better="low", weight=2, fmt="{:.2f}",
+           help="Bad plays of the highest severity (e.g. died low with a save ready).",
+           tip="You die with the tool that would have saved you still up. Bind defensive "
+               "items and save abilities where you can hit them mid-fight."),
+    Metric("good_plays_per_10", "Good plays per 10 min", "decisions", "/10min", weight=1,
+           fmt="{:.1f}", help="Multi-kills, clutch survivals, saves, objectives, urn deliveries."),
+]
+_KEY_CHECKS = {"died_save_ready", "died_defensive_ready", "lifeswap_bad_trade",
+               "greedy_low_hp_death", "died_escape_ready"}
+_M += [Metric(f"play_{c.id}", c.label, "decisions", "",
+              better="low" if c.kind == "bad" else "high",
+              weight=0.5 if c.id in _KEY_CHECKS else 0, fmt="{:.0f}",
+              help=f"Times this happened in the match ({'bad' if c.kind == 'bad' else 'good'} "
+                   f"play, severity {c.severity}).", tip=c.tip)
+       for c in CHECKS.values()]
+# ---- map pickups ---------------------------------------------------------------------------
+_M += [
+    Metric("crates_per_10", "Crates broken per 10 min alive", "map", "/10min", weight=1,
+           fmt="{:.1f}", help="Crates, Tough Crates and other loot props broken within 5 m of "
+                              "you, per 10 minutes alive.",
+           tip="Crates on your farming route are free souls and powerups: break them as you "
+               "pass, and learn the chest routes near your lane."),
+    Metric("crates_broken", "Crates broken", "map", "", weight=0, fmt="{:.0f}"),
+    Metric("snacks_per_10", "Healing Snacks per 10 min alive", "map", "/10min", weight=1,
+           fmt="{:.1f}", help="Healing Snacks (bats) eaten per 10 minutes alive.",
+           tip="Grab Healing Snacks on the way back to lane instead of walking to base."),
+    Metric("snacks_eaten", "Healing Snacks eaten", "map", "", weight=0, fmt="{:.0f}"),
+    Metric("powerups_taken", "Crate powerups taken", "map", "", weight=0.5, fmt="{:.0f}",
+           help="Gun, spirit, movement, survival, soul and refresh powerups picked up."),
+    Metric("permanent_buffs", "Permanent buffs collected", "map", "", weight=1, fmt="{:.0f}",
+           help="Buff Containers (former golden statues) and other permanent stat pickups.",
+           tip="Buff Containers give permanent stats: take the ones on your side every time "
+               "they're up."),
+    Metric("sinners_hits", "Sinner's Sacrifice hits", "map", "", weight=0, fmt="{:.0f}"),
+]
 _M = [replace(m, help=m.help or _HELP.get(m.id, "")) for m in _M]
 
 METRICS: dict[str, Metric] = {m.id: m for m in _M}

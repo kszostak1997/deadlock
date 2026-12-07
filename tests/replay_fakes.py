@@ -3,6 +3,11 @@
 Me (account ME, hero 7, team 2, lane 1) farms steadily, dashes every 20 s (a jump 0.2 s
 later every other time), casts ability 200 every 20 s (10 s cooldown), buys an active item at
 5:00 and uses it twice (60 s cooldown), and dies alone at 12:00 with that item ready.
+
+For the play checks: I cast my ultimate at 8:00 and lose 40 % of my health in the next second
+(a bad life-swap trade when the hero is Lady Geist), drop under a third of my health 6 s before
+dying at 12:00 (ultimate and Metal Skin both ready), break crates, eat Healing Snacks, take a
+Buff Container, hit Sinner's Sacrifice and get a double kill at 3:20.
 """
 
 from __future__ import annotations
@@ -23,6 +28,11 @@ DEATH_S, RESPAWN_S = 12 * 60, 12 * 60 + 30
 DASH, JUMP, FIREBALL, METAL_SKIN = 100, 101, 200, 300
 NAMES = {DASH: "citadel_ability_dash", JUMP: "citadel_ability_jump",
          FIREBALL: "ability_test_fireball", METAL_SKIN: "upgrade_metal_skin"}
+SNACK_MOD, BUFF_MOD, POWERUP_MOD, OTHER_MOD = 900, 901, 902, 903
+MODIFIERS = {SNACK_MOD: "citadel_pickup_health_float_in_world/regen",
+             BUFF_MOD: "cd_permanent_pickup/modifier_permanent_pickup",
+             POWERUP_MOD: "gun_powerup_pickup", OTHER_MOD: "modifier_combat_status"}
+ULT_S = 8 * 60
 
 
 def _player(acct: int, ticks: np.ndarray, rng) -> pl.DataFrame:
@@ -41,11 +51,16 @@ def _player(acct: int, ticks: np.ndarray, rng) -> pl.DataFrame:
     souls = np.where(t < 5 * 60, nw - 500, 400.0)      # spends at 5:00
     lh = np.floor(np.clip(t, 0, None) / 6)
     denies = np.floor(np.clip(t, 0, None) / (60 if acct == OPP else 120))
-    ult_start = np.where(t >= 8 * 60, (START / TR) + 8 * 60, 0.0)
+    ult_start = np.where(t >= ULT_S, (START / TR) + ULT_S, 0.0)
+    health = np.full(n, 500.0)
+    if acct == ME:
+        health[(t >= ULT_S + 0.5) & (t < ULT_S + 20)] = 300       # life-swap gave HP away
+        health[(t >= DEATH_S - 6) & (t < DEATH_S)] = 100          # low before the death
+    health = np.where(alive, health, 0)
     return pl.DataFrame({
         "tick": ticks, "steam_id": np.full(n, steamid3_to_64(acct), dtype=np.uint64),
         "hero_id": HEROES[acct], "x": x, "y": y, "z": np.zeros(n),
-        "health": np.where(alive, 500, 0), "is_alive": alive,
+        "health": health, "max_health": np.full(n, 500.0), "is_alive": alive,
         "souls": souls, "spent_souls": nw - souls, "gold_net_worth": nw,
         "last_hits": lh, "denies": denies, "kills": np.floor(t / 400), "deaths":
         (t >= DEATH_S).astype(float) if acct == ME else np.zeros(n),
@@ -99,6 +114,35 @@ def neutral_deaths() -> pl.DataFrame:
                                                     "x", "y", "z", "entity_id"])
 
 
+def _my_pos(s: float) -> tuple[float, float]:
+    return 3000 * np.sin(s / 60), 3000 * np.cos(s / 60)
+
+
+def breakables() -> pl.DataFrame:
+    """Three crates where I am, one far away, one bell (not a crate) where I am."""
+    rows = []
+    for s, name, far in ((130, "citadel_breakable_prop_wooden_crate", False),
+                         (250, "citadel_breakable_prop_tough_crate", False),
+                         (700, "citadel_breakable_item_container", False),
+                         (710, "citadel_breakable_prop_wooden_crate", True),
+                         (720, "citadel_breakable_bell_chinatown", False)):
+        x, y = _my_pos(s)
+        if far:
+            x, y = x + 5000, y + 5000
+        rows.append((START + s * TR, "broken", name, 0, x, y, 0.0))
+    return pl.DataFrame(rows, orient="row", schema=["tick", "event", "subclass_name",
+                                                    "team_num", "x", "y", "z"])
+
+
+def active_modifiers() -> pl.DataFrame:
+    rows = [(START + s * TR, 7, "applied", mod) for s, mod in (
+        (160, SNACK_MOD), (360, SNACK_MOD), (420, BUFF_MOD), (430, POWERUP_MOD),
+        (440, OTHER_MOD))]
+    rows.append((START + 170 * TR, 7, "removed", SNACK_MOD))
+    rows.append((START + 300 * TR, 9, "applied", SNACK_MOD))       # opponent's snack
+    return pl.DataFrame(rows, orient="row", schema=["tick", "hero_id", "event", "modifier_id"])
+
+
 class FakeDemo:
     def __init__(self, path: str = "", match_id: int = 555):
         self.match_id = match_id
@@ -115,9 +159,10 @@ class FakeDemo:
             "steam_id": [steamid3_to_64(a) for a in HEROES], "hero_id": list(HEROES.values()),
             "team_num": [TEAMS[a] for a in HEROES], "start_lane": [LANES[a] for a in HEROES],
             "player_name": ["me", "ally", "opp", "opp2"]})
-        self.kills = pl.DataFrame({"tick": [START + 200 * TR, START + 400 * TR,
-                                            START + DEATH_S * TR],
-                                   "victim_hero_id": [9, 10, 7], "attacker_hero_id": [7, 8, 9]})
+        self.kills = pl.DataFrame({"tick": [START + 200 * TR, START + 204 * TR,
+                                            START + 400 * TR, START + DEATH_S * TR],
+                                   "victim_hero_id": [9, 10, 10, 7],
+                                   "attacker_hero_id": [7, 7, 8, 9]})
         self.damage = pl.DataFrame({
             "tick": [START + 199 * TR, START + DEATH_S * TR - 10],
             "damage": [100, 400], "attacker_hero_id": [7, 9], "victim_hero_id": [9, 7],
@@ -131,7 +176,21 @@ class FakeDemo:
             "ability_id": [METAL_SKIN], "change": ["purchased"]})
         self.zipline_nodes = pl.DataFrame()
         self.objectives = pl.DataFrame()
-        self.urn = pl.DataFrame()
+        self.urn = pl.DataFrame({
+            "tick": [START + 15 * 60 * TR, START + 15 * 60 * TR + 40 * TR],
+            "event": ["picked_up", "returned"], "hero_id": [7, 7], "team_num": [0, 0],
+            "x": [0.0, 0.0], "y": [0.0, 0.0], "z": [0.0, 0.0]})
+        self.breakables = breakables()
+        self.active_modifiers = active_modifiers()
+        self.stat_modifier_events = pl.DataFrame({
+            "tick": [START + 7 * 60 * TR], "hero_id": [7], "stat_type": ["cooldown_reduction"],
+            "amount": [2.0]})
+        self.mid_boss = pl.DataFrame({"tick": [], "team_num": [], "event": []})
+        self.sinners_sacrifice = pl.DataFrame({
+            "tick": [START + 16 * 60 * TR, START + 16 * 60 * TR + TR, START + 16 * 60 * TR],
+            "event": ["hit", "hit", "hit"], "attacker_hero_id": [7, 7, 9],
+            "damage": [50, 50, 50], "health": [100, 50, 0], "max_health": [150] * 3,
+            "team_num": [0] * 3, "x": [0.0] * 3, "y": [0.0] * 3, "z": [0.0] * 3})
         self.neutrals = neutral_deaths()
         self.troopers = pl.DataFrame({
             "tick": [START + s * TR for s in range(10, 600, 10)],
@@ -157,8 +216,13 @@ class FakeDemo:
         return pl.DataFrame({"fight_id": [1, 2], "participants": [[7, 9], [8, 10]]})
 
 
-def names() -> dict:
-    return {"abilities": dict(NAMES), "heroes": {7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten"}}
+def names(my_hero: str = "Seven") -> dict:
+    return {"abilities": dict(NAMES), "modifiers": dict(MODIFIERS),
+            "heroes": {7: my_hero, 8: "Eight", 9: "Nine", 10: "Ten"}}
+
+
+def geist_names() -> dict:
+    return names("Lady Geist")
 
 
 def metadata(match_id: int = 555) -> dict:

@@ -254,7 +254,9 @@ def test_pages_render(rpaths):
                 "/players", "/jobs", "/settings", "/trends?metric=dashes_per_min"):
         r = c.get(url)
         assert r.status_code == 200, (url, r.text[:500])
-    assert "Dashes per minute" in c.get("/matches/555/111").text
+    page = c.get("/matches/555/111").text
+    assert "Dashes per minute" in page
+    assert "Died with a defensive item ready" in page and "Plays" in page
     r = c.post("/players", data={"text": "76561197960265839"}, follow_redirects=False)
     assert r.status_code == 303
 
@@ -273,3 +275,63 @@ def test_replay_url_asked_once_and_rate_limit_shows_waiting(rpaths):
         pipe.download_replay({"match_id": 556})
     row = pipe.db.get_match(556, F.ME)
     assert row["status"] == "metadata" and "waiting for a replay link" in row["error"]
+
+
+# ---- play checks -------------------------------------------------------------------------------
+ITEMS = {F.METAL_SKIN: {"name": "Metal Skin", "is_active": True}}
+
+
+def _plays(tmp_path, names=F.names):
+    p = parse_demo(tmp_path / "x.dem", tmp_path / "out", demo_factory=F.FakeDemo,
+                   name_lookup=names)
+    p = load_parsed(tmp_path / "out")          # through names.json, like the real pipeline
+    _, r = analyze_parsed(p, F.ME, ITEMS)
+    return r, {row["check"]: row for row in r.charts["plays"]["rows"]}
+
+
+def test_plays_generic_hero(tmp_path):
+    r, rows = _plays(tmp_path)
+    assert "died_defensive_ready" in rows and "Metal Skin" in rows["died_defensive_ready"]["detail"]
+    assert rows["died_defensive_ready"]["t"] == 12.0
+    assert "greedy_low_hp_death" in rows
+    assert "multi_kill" in rows and rows["multi_kill"]["kind"] == "good"
+    assert "urn_delivered" in rows
+    assert "lifeswap_bad_trade" not in rows            # Seven has no life-swap ultimate
+    assert r.metrics["play_died_defensive_ready"] == 1
+    assert 0 <= r.metrics["play_score"] < 100
+    assert r.metrics["critical_plays_per_10"] > 0
+
+
+def test_plays_geist_soul_exchange(tmp_path):
+    r, rows = _plays(tmp_path, F.geist_names)
+    assert "Soul Exchange" in rows["died_save_ready"]["detail"]
+    assert rows["lifeswap_bad_trade"]["t"] == 8.0
+    assert "ult_whiff" not in rows                     # Soul Exchange isn't a damage ult
+    assert r.charts["checks_active"]["hero"] == "Lady Geist"
+
+
+def test_map_pickups(tmp_path):
+    r, _ = _plays(tmp_path)
+    assert r.metrics["crates_broken"] == 3             # far crate and bell don't count
+    assert r.metrics["snacks_eaten"] == 2              # opponent's snack doesn't count
+    assert r.metrics["permanent_buffs"] == 1
+    assert r.metrics["powerups_taken"] == 1
+    assert r.metrics["sinners_hits"] == 2
+
+
+def test_play_metrics_in_catalog():
+    from replaycoach.analysis.catalog import METRICS
+    from replaycoach.analysis.plays import CHECKS
+
+    assert all(f"play_{c}" in METRICS for c in CHECKS)
+    assert METRICS["play_died_save_ready"].better == "low"
+    assert METRICS["play_multi_kill"].better == "high"
+
+
+def test_play_rules_parse():
+    from replaycoach.analysis.plays import load_rules
+
+    rules = load_rules()
+    assert any("geist" in h["hero"] for h in rules["hero"])
+    for h in rules["hero"]:
+        assert set(h["kinds"]) <= {"save", "escape", "heal", "lifeswap", "utility"}, h

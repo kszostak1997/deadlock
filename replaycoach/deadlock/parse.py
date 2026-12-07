@@ -7,12 +7,14 @@ analyzers that need it report "not available" instead of failing the whole match
 Layout of ``matches/{match_id}/``::
 
     meta.json           match id, tick rate, start/end ticks, boon version, missing datasets
-    names.json          {"abilities": {id: name}, "heroes": {id: name}} for ids in this demo
+    names.json          {"abilities": {id: name}, "heroes": {id: name}, "modifiers": {id: name}}
+                        for ids in this demo
     player_ticks.parquet, players.parquet, kills.parquet, damage.parquet,
     abilities.parquet, ability_ticks.parquet, ability_upgrades.parquet,
     item_purchases.parquet, trooper_deaths.parquet, neutral_deaths.parquet,
     zipline_nodes.parquet, objectives.parquet, urn.parquet, gold_sources.parquet,
-    teamfights.parquet
+    teamfights.parquet, breakables.parquet, active_modifiers.parquet,
+    stat_modifier_events.parquet, mid_boss.parquet, sinners_sacrifice.parquet
 """
 
 from __future__ import annotations
@@ -40,7 +42,8 @@ TICK_COLUMNS = [
 
 # name -> loader(demo) returning a DataFrame. Event datasets go through demo.load().
 EVENT_DATASETS = ["kills", "damage", "abilities", "ability_ticks", "ability_upgrades",
-                  "item_purchases", "zipline_nodes", "objectives", "urn"]
+                  "item_purchases", "zipline_nodes", "objectives", "urn", "breakables",
+                  "active_modifiers", "stat_modifier_events", "mid_boss", "sinners_sacrifice"]
 
 
 @dataclass
@@ -149,7 +152,12 @@ def _write(df: pl.DataFrame, path: Path) -> None:
 def _boon_names() -> dict[str, dict[int, str]]:
     import boon
 
-    return {"abilities": boon.ability_names(), "heroes": boon.hero_names()}
+    out = {"abilities": boon.ability_names(), "heroes": boon.hero_names()}
+    try:
+        out["modifiers"] = boon.modifier_names()
+    except Exception as e:  # older catalogs: play checks that need modifiers stay quiet
+        log.warning("modifier names unavailable: %s", e)
+    return out
 
 
 def _names(frames: dict[str, pl.DataFrame],
@@ -167,8 +175,14 @@ def _names(frames: dict[str, pl.DataFrame],
         if df is not None and col in df.columns:
             ids.update(int(v) for v in df[col].drop_nulls().unique().to_list())
     abil = catalog.get("abilities", {})
+    mods = catalog.get("modifiers", {})
+    mod_ids: set[int] = set()
+    am = frames.get("active_modifiers")
+    if am is not None and "modifier_id" in am.columns:
+        mod_ids = {int(v) for v in am["modifier_id"].drop_nulls().unique().to_list()}
     return {"abilities": {i: abil[i] for i in ids if i in abil},
-            "heroes": dict(catalog.get("heroes", {}))}
+            "heroes": dict(catalog.get("heroes", {})),
+            "modifiers": {i: mods[i] for i in mod_ids if i in mods}}
 
 
 def load_parsed(out_dir: Path) -> ParsedMatch:

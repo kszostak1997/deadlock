@@ -38,11 +38,29 @@ benchmark fills itself from their replays.</p>
 {% endif %}
 {% for n in rep.notes %}<p class="note">{{ n }}</p>{% endfor %}
 
+{% if rep.charts.plays %}
+<section id="plays"><h2>Plays</h2>
+{% set ca = rep.charts.checks_active or {} %}
+<p class="muted">Moments worth rewatching. Red = mistake (more ! = worse), green = good play.
+  {% if ca.tools %}Checked for {{ ca.hero or 'your hero' }}: {{ ca.tools | join(', ') }}.{% endif %}</p>
+{% if rep.charts.plays.rows %}
+<table class="plays">
+  {% for p in rep.charts.plays.rows %}
+  <tr><td>{{ '%d:%02d' % ((p.t * 60) // 60, (p.t * 60) % 60) }}</td>
+    <td style="color:{{ '#e06a5a' if p.kind == 'bad' else '#5cc28a' }}">{{ '!' * p.severity if p.kind == 'bad' else '✓' }}</td>
+    <td><strong>{{ p.title }}</strong>{% if p.detail %} <span class="muted">{{ p.detail }}</span>{% endif %}
+      {% if p.tip and p.kind == 'bad' %}<div class="tip">{{ p.tip }}</div>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% else %}<p class="muted">No flagged moments in this match.</p>{% endif %}
+</section>
+{% endif %}
+
 {% for cat, metrics in groups.items() %}
 <section id="{{ cat }}"><h2>{{ CATEGORIES[cat] }}</h2>
 <table>
   <thead><tr><th>Metric</th><th>You</th><th>Pro median</th><th>Pro middle half</th><th>vs pros</th></tr></thead>
-  {% for mm in metrics %}{% if mm.id in rep.metrics %}
+  {% for mm in metrics %}{% if mm.id in rep.metrics and not (mm.id.startswith('play_') and not rep.metrics[mm.id]) %}
   {% set c = cmp.get(mm.id, {}) %}
   <tr title="{{ mm.help }}">
     <td>{{ mm.label }}</td>

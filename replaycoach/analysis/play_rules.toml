@@ -1,0 +1,238 @@
+# Rules for the play checks (analysis/plays.py). Edit freely: no code change needed.
+#
+# Names are matched as lowercase substrings against boon's internal ability names
+# (e.g. "upgrade_metal_skin") and against item/hero display names ("Metal Skin", "Lady Geist").
+# Item, modifier and breakable names were checked against boon's name catalog (2026-12-07).
+# Hero ability ↔ internal name pairs marked (?) are a best guess. A rule that matches nothing simply
+# never fires; the report's "Checks" note lists which rules were active for your hero.
+
+# ---- item tags ---------------------------------------------------------------------------------
+# defensive: should be used before you die in a fight. escape: gets you out. heal: restores HP.
+[items]
+defensive = ["metal_skin", "metal skin", "debuff_reducer", "debuff remover", "self_bubble",
+             "ethereal shift", "divine_barrier", "divine barrier", "unstoppable", "return_fire",
+             "return fire", "spellshield", "vex_barrier", "aoe_tech_shield",
+             "active_bullet_shield", "magic_shield", "cheat_death", "colossus", "juggernaut",
+             "counterspell", "vampiric burst", "weapon_power_and_health_drain"]
+escape = ["warp_stone", "warp stone", "majestic leap", "phantom_strike", "phantom strike",
+          "fleetfoot", "shadow_step", "shadow weave", "cloaking_device_active", "self_bubble",
+          "ethereal shift", "magic_carpet", "rescue_beam", "rocket_boots"]
+heal = ["health_stimpak", "healing rite", "health_nova", "healing nova", "rescue_beam",
+        "rescue beam", "restorative_locket", "restorative locket", "lifestrike"]
+
+# ---- map pickups -------------------------------------------------------------------------------
+[map]
+# Breakable props (boon `breakables.subclass_name`), e.g. citadel_breakable_prop_wooden_crate,
+# citadel_breakable_prop_tough_crate, citadel_breakable_item_container.
+crates = ["crate", "box_multi", "item_container", "barrel", "vase", "jar", "xmaspresent",
+          "pumpkin", "candy_cauldron", "drop_gold", "drop_powerups"]
+crates_exclude = ["bell", "lion_statue"]
+# Permanent-buff pickups (Buff Containers): modifiers named "*_permanent_pickup".
+buff_containers = ["permanent_pickup"]
+# Healing Snacks ("bats"): modifier citadel_pickup_health_float_in_world/regen.
+snacks = ["pickup_health", "health_float"]
+# Crate powerups: gun/casting/movement/survival/souls/refresh_powerup_pickup.
+powerups = ["powerup_pickup"]
+powerups_exclude = ["near_", "modifier_check", "change_team"]
+
+# ---- hero abilities ----------------------------------------------------------------------------
+# kinds:
+#   save      dying low on HP with it ready is a bad play; using it low and surviving is good
+#   escape    dying with it ready is a bad play
+#   heal      dying with it ready is a bad play
+#   lifeswap  swaps health with the target: casting when your HP share is higher is a bad trade
+#   utility   not a damage ultimate: never flagged as "ultimate hit nobody"
+# slot = "ult" means the hero's ultimate (read from the ultimate cooldown in the replay), so
+# it works even when the ability name isn't known. `hero` matches the display name; `name` is
+# what the report calls the ability.
+
+[[hero]]
+hero = ["geist"]
+slot = "ult"
+name = "Soul Exchange"
+ability = ["ability_health_swap"]
+kinds = ["save", "lifeswap", "utility"]
+note = "Soul Exchange swaps health with the target. Use it while you are the low one."
+
+[[hero]]
+hero = ["kelvin"]
+slot = "ult"
+name = "Frozen Shelter"
+ability = ["ability_ice_dome"]
+kinds = ["save", "heal", "utility"]
+note = "Frozen Shelter heals and blocks damage. Drop it before you die, not after."
+
+[[hero]]
+hero = ["yamato"]
+slot = "ult"
+name = "Shadow Transformation"
+kinds = ["save"]
+note = "Shadow Transformation keeps you alive. Dying with it up wastes it."
+
+[[hero]]
+hero = ["mirage"]
+slot = "ult"
+name = "Traveler"
+ability = ["mirage_teleport"]
+kinds = ["escape", "utility"]
+note = "Traveler can take you out of a lost fight."
+
+[[hero]]
+hero = ["warden"]
+slot = "ult"
+name = "Last Stand"
+kinds = ["save"]
+note = "Last Stand drains enemies and heals you; save it for when you're low."
+
+[[hero]]
+hero = ["victor"]
+slot = "ult"
+name = "Ultimate"
+kinds = ["save", "utility"]
+note = "Your ultimate brings you back; time it for the fight, not after it."
+
+[[hero]]
+hero = ["paradox"]
+slot = "ult"
+name = "Paradoxical Swap"
+kinds = ["utility"]
+
+[[hero]]
+hero = ["wraith"]
+slot = "ult"
+name = "Telekinesis"
+kinds = ["utility"]
+
+[[hero]]
+hero = ["doorman"]
+slot = "ult"
+name = "Hotel Guest"
+kinds = ["utility"]
+
+[[hero]]
+hero = ["ivy"]
+ability = ["tengu_stone_form"]
+kinds = ["save"]
+note = "Stone Form makes you immune to damage."
+
+[[hero]]
+hero = ["ivy"]
+slot = "ult"
+name = "Air Drop"
+kinds = ["escape", "utility"]
+note = "Air Drop can carry you out."
+
+[[hero]]
+hero = ["viscous"]
+ability = ["viscous_restorative_goo"]
+kinds = ["save", "heal"]
+note = "The Cube heals and protects you. (?)"
+
+[[hero]]
+hero = ["mo & krill"]
+ability = ["ability_burrow"]
+kinds = ["escape", "heal"]
+note = "Burrow heals and moves you out."
+
+[[hero]]
+hero = ["haze"]
+ability = ["ability_smoke_bomb"]
+kinds = ["escape"]
+note = "Smoke Bomb makes you invisible to escape."
+
+[[hero]]
+hero = ["vindicta"]
+ability = ["hornet_leap"]
+kinds = ["escape"]
+note = "Flight takes you out of reach."
+
+[[hero]]
+hero = ["abrams"]
+ability = ["bull_heal"]
+kinds = ["heal"]
+note = "Siphon Life heals you. (?)"
+
+[[hero]]
+hero = ["abrams"]
+ability = ["bull_charge"]
+kinds = ["escape"]
+
+[[hero]]
+hero = ["dynamo"]
+ability = ["void_sphere"]
+kinds = ["save", "escape"]
+note = "Quantum Entanglement takes you out of the fight. (?)"
+
+[[hero]]
+hero = ["infernus"]
+ability = ["ability_flame_dash"]
+kinds = ["escape"]
+
+[[hero]]
+hero = ["shiv"]
+ability = ["shiv_defer_damage"]
+kinds = ["save"]
+note = "Bloodletting delays the damage you take."
+
+[[hero]]
+hero = ["shiv"]
+ability = ["shiv_dash"]
+kinds = ["escape"]
+
+[[hero]]
+hero = ["lash"]
+ability = ["citadel_ability_lash"]
+kinds = ["escape"]
+note = "Grapple gets you out."
+
+[[hero]]
+hero = ["wraith"]
+ability = ["projectmind"]
+kinds = ["escape"]
+note = "Project Mind teleports you away."
+
+[[hero]]
+hero = ["rutger"]
+ability = ["rutger_cheat_death", "rutger_force_field"]
+kinds = ["save"]
+
+[[hero]]
+hero = ["fathom"]
+ability = ["fathom_defer_damage"]
+kinds = ["save"]
+
+[[hero]]
+hero = ["sinclair"]
+ability = ["magician_escape"]
+kinds = ["escape"]
+note = "Vanishing Act gets you out."
+
+[[hero]]
+hero = ["mina"]
+ability = ["vampirebat_batblink"]
+kinds = ["escape"]
+
+[[hero]]
+hero = ["vyper"]
+ability = ["viper_slide"]
+kinds = ["escape"]
+
+[[hero]]
+hero = ["mcginnis"]
+ability = ["mobile_resupply"]
+kinds = ["heal"]
+
+[[hero]]
+hero = ["drifter"]
+ability = ["shadow_mark_teleport"]
+kinds = ["escape"]
+
+[[hero]]
+hero = ["holliday"]
+ability = ["ability_bounce_pad"]
+kinds = ["escape"]
+
+[[hero]]
+hero = ["doorman"]
+ability = ["doorman_doorway"]
+kinds = ["escape"]

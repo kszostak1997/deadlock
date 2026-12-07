@@ -166,6 +166,52 @@ Weight is how much the metric counts in its category score; 0 = shown but not sc
    accounts), analysed with exactly the same code. Pro games from the last 30 days are fetched,
    and samples older than 90 days are left out of comparisons, so old patches age out.
 
+## Play checks (built)
+
+Code: `replaycoach/analysis/plays.py`. Hero and item knowledge: `replaycoach/analysis/play_rules.toml`
+(edit it without touching code). Each check emits timestamped plays shown on the report's
+**Plays** timeline with a one-line explanation and a tip, and a count metric `play_<id>`.
+
+Thresholds: low HP = under 35 % of max health, critical = under 12 %, a fight = hero damage
+to or from you with gaps under 5 s.
+
+| Check | Kind (severity) | Fires when |
+| --- | --- | --- |
+| `died_save_ready` | bad (3) | You died after being under 35 % HP in the last 10 s, and a "save" ability (Soul Exchange, Frozen Shelter, Shadow Transformation, Stone Form, Bloodletting…) was ready and unused. |
+| `died_defensive_ready` | bad (3) | You died with a defensive item ready and unused for 10 s (Metal Skin, Debuff Remover, Ethereal Shift, Divine Barrier, Unstoppable, Return Fire, Spellshield…). |
+| `died_escape_ready` | bad (2) | Died with an escape ready (Warp Stone, Majestic Leap, Phantom Strike, Smoke Bomb, Flight, Burrow…). |
+| `died_heal_ready` | bad (2) | Died with a heal ready (Healing Rite, Healing Nova, Rescue Beam, Restorative Locket, Frozen Shelter…). |
+| `died_ult_in_lost_fight` | bad (2) | A fight of 4 s+ that you died in (or 2+ allies did), with your ultimate ready from the start and never cast. |
+| `greedy_low_hp_death` | bad (2) | 4 s+ under 35 % HP in the 10 s before dying, not at a regen zone, and not moving towards base. |
+| `died_under_tower` | bad (2) | Died within 25 m of a standing enemy guardian/walker. |
+| `died_holding_souls` | bad (1) | Died holding 3,000+ unspent souls. |
+| `quick_redeath` | bad (1) | Died again within 45 s of respawning. |
+| `repeat_killer` | bad (1) | The same enemy killed you 3+ times. |
+| `urn_lost` | bad (2) | You dropped the urn (died carrying it). |
+| `lifeswap_bad_trade` | bad (2) | A life-swap ultimate (Soul Exchange) cast while your HP share was higher: your HP fraction fell 15+ points in the second after the cast. |
+| `ult_whiff` | bad (1) | A damage ultimate with no hero damage from you in the next 6 s (utility ultimates skipped). |
+| `abilities_idle` | bad (1) | An ability ready, unused, alive and out of fights for 90 s+ (top 3 per match). |
+| `defensive_unused_big_hit` | bad (1) | You lost 50 %+ HP in a fight you survived with a defensive item ready and unused. |
+| `multi_kill` | good | 2+ kills within 8 s of each other. |
+| `clutch_survival` | good | Survived a fight after dropping under 12 % HP. |
+| `save_used_well` | good | Used a save ability or defensive item under 35 % HP and lived 8 s+. |
+| `objective_taken` | good | An enemy objective died within 30 m of you. |
+| `urn_delivered` | good | You delivered the urn. |
+
+**Summary metrics (category "Decision making"):** `play_score` = 100 − (3 / 6 / 10 per minor /
+major / critical bad play) + 3 per good play, penalties scaled to a 30-minute match, clamped
+0-100. Also `bad_plays_per_10`, `critical_plays_per_10`, `good_plays_per_10`. All are compared
+with pros on the same hero like every other metric.
+
+**Map pickups (category "Map pickups"):** `crates_per_10` / `crates_broken` (breakable props
+whose name has crate, box_multi, item_container, barrel, vase, jar… broken within 5 m of you),
+`snacks_per_10` / `snacks_eaten` (Healing Snack modifier `citadel_pickup_health_float_in_world/regen`
+applied to you), `powerups_taken` (crate powerups `*_powerup_pickup`), `permanent_buffs` (Buff
+Container `*_permanent_pickup` modifiers, else permanent stat increases), `sinners_hits`.
+
+New boon datasets parsed for this: `breakables`, `active_modifiers`, `stat_modifier_events`,
+`mid_boss`, `sinners_sacrifice`; modifier names go to `names.json` → `modifiers`.
+
 ## Next criteria (defined, not built)
 
 | Area | Criterion | Definition |
@@ -193,6 +239,11 @@ Weight is how much the metric counts in its category score; 0 = shown but not sc
 - `damage` frame: attacker/victim hero ids and `damage` per hit, so lane trades are right.
 - `trooper_deaths`: `team_num` is the trooper's team, so "enemy trooper" is right.
 - Metadata JSON shape for the quick report.
+- Play checks: which internal ability is each hero's "save" or escape (rules marked (?) in
+  `play_rules.toml`: Viscous Cube, Abrams Siphon Life, Dynamo Quantum Entanglement); whether a
+  Healing Snack really applies `citadel_pickup_health_float_in_world/regen`; whether crates are
+  broken by the player standing within 5 m (breakables have no attacker); `urn` "dropped" on
+  death; health/max_health present in `player_ticks`.
 
 ---
 
