@@ -15,12 +15,15 @@ All data comes live from [deadlock-api.com](https://deadlock-api.com), and match
 
 Open `public/index.html` in a browser.
 
-## Deploy on Cloudflare Pages
+## Deploy on Cloudflare
 
-This site now lives in the `top-matches/` folder of the `kszostak1997/deadlock` repo.
+The site is deployed as a Cloudflare Worker with static assets, named **deadlock-builds**,
+from the `top-matches/` folder of `kszostak1997/deadlock`. `wrangler.jsonc` in this folder
+tells Wrangler to serve `public/`.
 
-1. In the Cloudflare dashboard, open **Workers & Pages**, create a **Pages** project and connect it to Git. Pick `kszostak1997/deadlock`.
-2. Production branch: **`main`**. Framework preset: **None**. Build command: leave it empty.
-3. Under **Root directory (advanced)**, set **`top-matches`**. Build output directory: **`public`**.
-4. Optional: under **Build watch paths**, include only `top-matches/*`, so changes to the other apps don't redeploy this site.
-5. Save and deploy. Every push to `main` that touches `top-matches/` redeploys the site.
+Worker build settings: production branch **`main`**, root directory **`top-matches`**, no build
+command, deploy command **`npx wrangler deploy`**. Every push to `main` redeploys the site.
+Optional: set the build watch paths to `top-matches/*`, so changes to the other apps don't
+trigger a deploy.
+
+To preview locally with Wrangler: `npx wrangler dev` from this folder.
