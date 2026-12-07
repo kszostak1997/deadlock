@@ -98,7 +98,8 @@ def pro_gap(comp: dict[str, Comparison], n: int = 3) -> list[dict]:
 FOCUS_MIN_GAMES = 3
 
 
-def focus_areas(db: Database, account_id: int, last_n: int = 10, n: int = 3) -> list[dict]:
+def focus_areas(db: Database, account_id: int, last_n: int = 10, n: int = 3,
+                min_start_time: float = 0) -> list[dict]:
     """What to work on across the last ``last_n`` analysed games, not just one.
 
     For each scored metric: the median percentile vs pros over those games and how often it was
@@ -110,7 +111,7 @@ def focus_areas(db: Database, account_id: int, last_n: int = 10, n: int = 3) -> 
     values: dict[str, list[float]] = {}
     for g in games:
         metrics = db.get_metrics(g["match_id"], account_id)
-        for c in compare(db, metrics, g["hero_id"]).values():
+        for c in compare(db, metrics, g["hero_id"], min_start_time).values():
             if c.percentile is None or METRICS[c.metric].weight <= 0:
                 continue
             per_metric.setdefault(c.metric, []).append(c.percentile)

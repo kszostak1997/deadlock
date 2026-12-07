@@ -253,7 +253,7 @@ def recommend(m: dict, pad_width_cm: float) -> list[dict]:
         change = max(-MAX_CHANGE, min(MAX_CHANGE, -0.5 * math.log(g)))
         what = "overshoot" if g > 1 else "undershoot"
         recs.append({"kind": "sensitivity", "change_pct": round(100 * change, 1),
-                     "confidence": "low (mouse-only)",
+                     "confidence": "low, mouse-only",
                      "why": f"Your flicks {what}: median gain {g:.2f} "
                             f"(95% CI {lo:.2f}-{hi:.2f}, {n} flicks). "
                             f"Try {100 * change:+.1f}% sensitivity, then compare next session."})

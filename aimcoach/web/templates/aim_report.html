@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block head %}<script src="{{ base }}/static/vendor/plotly.min.js"></script>{% endblock %}
 {% block main %}
 <p><a href="{{ base }}/matches">← Matches</a></p>
 <h1>Aim report <span class="muted">session {{ sid }}</span></h1>
@@ -24,6 +25,17 @@ estimates.</p>
 {% else %}
 <p class="muted">Nothing to change from this session.</p>
 {% endif %}
+
+<div id="ch-gain" class="chart" style="height:360px"></div>
+<script>
+const G = {{ rep.charts.gain_vs_amp | tojson }};
+if (G.amp.length) Plotly.newPlot('ch-gain', [
+  {x:G.amp, y:G.gain, mode:'markers', name:'Flicks', marker:{size:5, color:'#e0a84a', opacity:0.6}},
+  {x:[0, Math.max(...G.amp)], y:[1, 1], mode:'lines', name:'Perfect', line:{dash:'dash', color:'#5cc28a'}}],
+  {paper_bgcolor:'#1c1f25', plot_bgcolor:'#1c1f25', font:{color:'#e6e6e6'},
+   title:'Flick gain by flick size', xaxis:{title:'flick size (°)'}, yaxis:{title:'gain'}},
+  {displayModeBar:false, responsive:true});
+</script>
 
 {% for g, metrics in groups.items() %}
 <h2>{{ GROUPS[g] }}</h2>

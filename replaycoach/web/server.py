@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 from dataclasses import asdict, fields
 from pathlib import Path
 
@@ -165,7 +166,8 @@ def create_app(paths: Paths | None = None) -> FastAPI:
         hist.reverse()
         bench = db.bench_values(metric)
         median = sorted(bench)[len(bench) // 2] if bench else None
-        focus = focus_areas(db, player) if player else []
+        since = time.time() - max(settings().bench_max_age_days, 1) * 86400 * 3
+        focus = focus_areas(db, player, min_start_time=since) if player else []
         return render(request, "trends.html", players=plist, player=player, metric=metric,
                       hist=hist, pro_median=median, groups=by_category(), focus=focus)
 
