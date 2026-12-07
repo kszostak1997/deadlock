@@ -10,7 +10,10 @@ Flow (driven by aimcoach.jobs):
 
 from __future__ import annotations
 
+import base64
 import bz2
+import hashlib
+import json
 import logging
 import os
 import re
@@ -120,7 +123,16 @@ def check_demo(path: Path) -> None:
 
 
 DOWNLOAD_ATTEMPTS = 8
-_CONTENT_RANGE_TOTAL = re.compile(r"/(\d+)\s*$")
+_CONTENT_RANGE = re.compile(r"bytes\s+(\d+)-\d+/(\d+)")
+_GOOG_MD5 = re.compile(r"md5=([A-Za-z0-9+/=]+)")
+
+
+def _md5_b64(path: Path) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return base64.b64encode(h.digest()).decode()
 
 
 def _fetch_bz2(url: str, bz: Path, client: httpx.Client, attempts: int,
@@ -129,44 +141,92 @@ def _fetch_bz2(url: str, bz: Path, client: httpx.Client, attempts: int,
 
     Valve's replay CDN serves ~200 MB files and sometimes closes the connection before the end,
     so a partial ``.part`` file is kept (also across job retries) and continued, not restarted.
+    A sidecar ``.part.json`` remembers the URL and ETag the bytes came from; a resume is only
+    trusted when they match, and the finished file is checked against the size and (when the
+    server sends one, as Valve's Google storage does) the MD5.
     """
-    total: int | None = None
+    meta_path = bz.with_suffix(bz.suffix + ".json")
+    meta: dict = {}
+    if bz.exists():
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (OSError, ValueError):
+            meta = {}
+        if meta.get("url") != url:  # unknown origin: don't append to it
+            bz.unlink()
+            meta = {}
+    total: int | None = meta.get("total")
+    md5: str | None = meta.get("md5")
     last: Exception | None = None
+
+    def restart() -> None:
+        bz.unlink(missing_ok=True)
+        meta_path.unlink(missing_ok=True)
+
     for attempt in range(attempts):
         have = bz.stat().st_size if bz.exists() else 0
-        if total is not None and have >= total:
-            return
-        headers = {"User-Agent": USER_AGENT}
-        if have:
-            headers["Range"] = f"bytes={have}-"
-        try:
-            with client.stream("GET", url, headers=headers) as r:
-                if r.status_code == 404:
-                    raise NotFound(f"replay not on Valve's server (yet or anymore): {url}")
-                if r.status_code == 416 and have:  # nothing left to send: already complete
-                    return
-                if r.status_code >= 400:
-                    raise ServerError(f"HTTP {r.status_code} downloading {url}")
-                if r.status_code == 206:
-                    m = _CONTENT_RANGE_TOTAL.search(r.headers.get("content-range", ""))
-                    total = int(m.group(1)) if m else total
-                    mode = "ab"
-                else:  # 200: the server ignored Range, start over
-                    cl = r.headers.get("content-length")
-                    total = int(cl) if cl and cl.isdigit() else None
-                    mode = "wb"
-                with open(bz, mode) as f:
-                    for chunk in r.iter_bytes():  # unbuffered, so nothing is lost on a cut
-                        f.write(chunk)
-            size = bz.stat().st_size
-            if total is None or size >= total:
+        if not (total is not None and have >= total):
+            headers = {"User-Agent": USER_AGENT}
+            if have:
+                headers["Range"] = f"bytes={have}-"
+                if meta.get("etag"):
+                    headers["If-Range"] = meta["etag"]  # changed file -> full 200 response
+            try:
+                with client.stream("GET", url, headers=headers) as r:
+                    if r.status_code == 404:
+                        raise NotFound(f"replay not on Valve's server (yet or anymore): {url}")
+                    if r.status_code == 416 and have:  # nothing left: we have all of it
+                        pass
+                    elif r.status_code >= 400:
+                        raise ServerError(f"HTTP {r.status_code} downloading {url}")
+                    else:
+                        mode = "wb"
+                        if r.status_code == 206:
+                            m = _CONTENT_RANGE.search(r.headers.get("content-range", ""))
+                            if not m or int(m.group(1)) != have:
+                                raise ServerError(f"bad Content-Range "
+                                                  f"{r.headers.get('content-range')!r} for {have}")
+                            total, mode = int(m.group(2)), "ab"
+                        else:  # 200: full body (Range ignored or file changed)
+                            cl = r.headers.get("content-length")
+                            total = int(cl) if cl and cl.isdigit() else None
+                        goog = ",".join(r.headers.get_list("x-goog-hash"))
+                        if m5 := _GOOG_MD5.search(goog):
+                            md5 = m5.group(1)
+                        meta = {"url": url, "etag": r.headers.get("etag"), "total": total,
+                                "md5": md5}
+                        meta_path.write_text(json.dumps(meta))
+                        with open(bz, mode) as f:
+                            for chunk in r.iter_bytes():  # unbuffered: nothing lost on a cut
+                                f.write(chunk)
+            except httpx.TransportError as e:
+                last = e
+            except ServerError as e:
+                if "Content-Range" not in str(e):
+                    raise
+                last = e
+                restart()
+                total = md5 = None
+                meta = {}
+        size = bz.stat().st_size if bz.exists() else 0
+        if size and (total is None or size == total):
+            if md5 and _md5_b64(bz) != md5:
+                last = ServerError("replay download corrupt (MD5 mismatch), starting over")
+                restart()
+                total = md5 = None
+                meta = {}
+            else:
+                meta_path.unlink(missing_ok=True)
                 return
+        elif total is not None and size > total:
+            last = ServerError(f"replay download too long ({size} > {total}), starting over")
+            restart()
+            total = md5 = None
+            meta = {}
+        elif last is None:
             last = ServerError(f"replay download stopped at {size} of {total} bytes")
-        except httpx.TransportError as e:
-            last = e
-        got = bz.stat().st_size if bz.exists() else 0
-        log.info("replay download interrupted at %d/%s bytes (%s), resuming (%d/%d)",
-                 got, total or "?", last, attempt + 1, attempts)
+        log.info("replay download interrupted at %d/%s bytes (%s), retrying (%d/%d)",
+                 size, total or "?", last, attempt + 1, attempts)
         sleep(min(2 ** attempt, 30))
     raise ServerError(f"network error downloading replay: {last}")
 
@@ -174,23 +234,37 @@ def _fetch_bz2(url: str, bz: Path, client: httpx.Client, attempts: int,
 def download_replay(url: str, dest_dem: Path, client: httpx.Client | None = None, *,
                     attempts: int = DOWNLOAD_ATTEMPTS,
                     sleep: Callable[[float], None] = time.sleep) -> Path:
-    """Download a .dem.bz2 (resumable) and decompress it to ``dest_dem``."""
+    """Download a .dem.bz2 (resumable, verified) and decompress it to ``dest_dem``.
+
+    If the compressed file still turns out corrupt it is deleted and downloaded once more from
+    scratch, so a bad partial file can never block a match.
+    """
     dest_dem.parent.mkdir(parents=True, exist_ok=True)
     bz = dest_dem.with_suffix(".dem.bz2.part")
     own = client is None
     client = client or httpx.Client(timeout=120, follow_redirects=True)
     try:
-        _fetch_bz2(url, bz, client, attempts, sleep)
-    except NotFound:
-        bz.unlink(missing_ok=True)
-        raise
+        for fresh in (False, True):
+            try:
+                _fetch_bz2(url, bz, client, attempts, sleep)
+            except NotFound:
+                bz.unlink(missing_ok=True)
+                raise
+            try:
+                dem = decompress_bz2(bz, dest_dem)
+            except (OSError, EOFError, ValueError) as e:
+                bz.unlink(missing_ok=True)
+                dest_dem.with_suffix(dest_dem.suffix + ".part").unlink(missing_ok=True)
+                if fresh:
+                    raise ServerError(f"replay is corrupt after a fresh download: {e}") from e
+                log.warning("replay %s did not decompress (%s); downloading it again", url, e)
+                continue
+            bz.unlink(missing_ok=True)
+            return dem
+        raise AssertionError("unreachable")
     finally:
         if own:
             client.close()
-    try:
-        return decompress_bz2(bz, dest_dem)
-    finally:
-        bz.unlink(missing_ok=True)
 
 
 # ---- 7. local replay folder ------------------------------------------------------------------

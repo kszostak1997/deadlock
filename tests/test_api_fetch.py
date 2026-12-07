@@ -196,7 +196,10 @@ def test_download_replay_keeps_part_when_giving_up(tmp_path):
     def handler(r):
         rng = r.headers.get("range")
         start = int(rng.split("=")[1].rstrip("-")) if rng else 0
-        return httpx.Response(206 if rng else 200, headers={"content-length": str(len(payload))},
+        h = {"content-length": str(len(payload) - start)}
+        if rng:
+            h["content-range"] = f"bytes {start}-{len(payload) - 1}/{len(payload)}"
+        return httpx.Response(206 if rng else 200, headers=h,
                               stream=_CutStream(payload[start:start + 10], True))
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
@@ -205,3 +208,69 @@ def test_download_replay_keeps_part_when_giving_up(tmp_path):
                               sleep=lambda s: None)
     part = tmp_path / "1.dem.bz2.part"
     assert part.stat().st_size == 30  # kept for the next job retry, which resumes from here
+
+
+def _range_server(payload: bytes, md5: str | None = None, cut_every: int | None = None):
+    calls = []
+
+    def handler(r):
+        rng = r.headers.get("range")
+        calls.append(rng)
+        start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+        end = min(start + cut_every, len(payload)) if cut_every else len(payload)
+        h = {"content-length": str(len(payload) - start), "etag": '"e1"'}
+        if md5:
+            h["x-goog-hash"] = f"crc32c=AAAA==,md5={md5}"
+        if rng:
+            h["content-range"] = f"bytes {start}-{len(payload) - 1}/{len(payload)}"
+        return httpx.Response(206 if rng else 200, headers=h,
+                              stream=_CutStream(payload[start:end], end < len(payload)))
+    return handler, calls
+
+
+def test_download_replay_ignores_part_of_unknown_origin(tmp_path):
+    payload = bz2.compress(fetch.DEMO_MAGIC + b"y" * 3000)
+    (tmp_path / "1.dem.bz2.part").write_bytes(b"garbage from an older version")
+    handler, calls = _range_server(payload)
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    out = fetch.download_replay("http://h/1.dem.bz2", tmp_path / "1.dem", client,
+                                sleep=lambda s: None)
+    assert out.read_bytes() == fetch.DEMO_MAGIC + b"y" * 3000
+    assert calls == [None]
+    assert not list(tmp_path.glob("*.part*"))
+
+
+def test_download_replay_md5_mismatch_starts_over(tmp_path):
+    import base64
+    import hashlib
+
+    payload = bz2.compress(fetch.DEMO_MAGIC + b"z" * 3000)
+    good = base64.b64encode(hashlib.md5(payload).digest()).decode()
+    bad = base64.b64encode(hashlib.md5(b"other").digest()).decode()
+    # First a server whose MD5 never matches: gives up with an error and leaves no junk.
+    handler, _ = _range_server(payload, md5=bad)
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(fetch.ServerError):
+        fetch.download_replay("http://h/1.dem.bz2", tmp_path / "1.dem", client, attempts=2,
+                              sleep=lambda s: None)
+    # A correct MD5 with cuts on the way passes.
+    handler, calls = _range_server(payload, md5=good, cut_every=len(payload) // 3)
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    out = fetch.download_replay("http://h/1.dem.bz2", tmp_path / "1.dem", client,
+                                sleep=lambda s: None)
+    assert out.read_bytes() == fetch.DEMO_MAGIC + b"z" * 3000
+    assert len(calls) >= 3
+
+
+def test_download_replay_redownloads_when_bz2_is_corrupt(tmp_path):
+    good = bz2.compress(fetch.DEMO_MAGIC + b"q" * 3000)
+    served = [b"BZh9" + b"\x00" * len(good), good]  # first body is corrupt, second is fine
+
+    def handler(r):
+        body = served.pop(0) if len(served) > 1 else served[0]
+        return httpx.Response(200, content=body)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    out = fetch.download_replay("http://h/1.dem.bz2", tmp_path / "1.dem", client,
+                                sleep=lambda s: None)
+    assert out.read_bytes() == fetch.DEMO_MAGIC + b"q" * 3000
