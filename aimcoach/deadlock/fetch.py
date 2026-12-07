@@ -119,22 +119,71 @@ def check_demo(path: Path) -> None:
         raise ValueError(f"{path.name} is not a Source 2 demo (header {head!r})")
 
 
-def download_replay(url: str, dest_dem: Path, client: httpx.Client | None = None) -> Path:
-    """Download a .dem.bz2 and decompress it to ``dest_dem``."""
+DOWNLOAD_ATTEMPTS = 8
+_CONTENT_RANGE_TOTAL = re.compile(r"/(\d+)\s*$")
+
+
+def _fetch_bz2(url: str, bz: Path, client: httpx.Client, attempts: int,
+               sleep: Callable[[float], None]) -> None:
+    """Stream ``url`` into ``bz``, resuming with HTTP Range after a dropped connection.
+
+    Valve's replay CDN serves ~200 MB files and sometimes closes the connection before the end,
+    so a partial ``.part`` file is kept (also across job retries) and continued, not restarted.
+    """
+    total: int | None = None
+    last: Exception | None = None
+    for attempt in range(attempts):
+        have = bz.stat().st_size if bz.exists() else 0
+        if total is not None and have >= total:
+            return
+        headers = {"User-Agent": USER_AGENT}
+        if have:
+            headers["Range"] = f"bytes={have}-"
+        try:
+            with client.stream("GET", url, headers=headers) as r:
+                if r.status_code == 404:
+                    raise NotFound(f"replay not on Valve's server (yet or anymore): {url}")
+                if r.status_code == 416 and have:  # nothing left to send: already complete
+                    return
+                if r.status_code >= 400:
+                    raise ServerError(f"HTTP {r.status_code} downloading {url}")
+                if r.status_code == 206:
+                    m = _CONTENT_RANGE_TOTAL.search(r.headers.get("content-range", ""))
+                    total = int(m.group(1)) if m else total
+                    mode = "ab"
+                else:  # 200: the server ignored Range, start over
+                    cl = r.headers.get("content-length")
+                    total = int(cl) if cl and cl.isdigit() else None
+                    mode = "wb"
+                with open(bz, mode) as f:
+                    for chunk in r.iter_bytes():  # unbuffered, so nothing is lost on a cut
+                        f.write(chunk)
+            size = bz.stat().st_size
+            if total is None or size >= total:
+                return
+            last = ServerError(f"replay download stopped at {size} of {total} bytes")
+        except httpx.TransportError as e:
+            last = e
+        got = bz.stat().st_size if bz.exists() else 0
+        log.info("replay download interrupted at %d/%s bytes (%s), resuming (%d/%d)",
+                 got, total or "?", last, attempt + 1, attempts)
+        sleep(min(2 ** attempt, 30))
+    raise ServerError(f"network error downloading replay: {last}")
+
+
+def download_replay(url: str, dest_dem: Path, client: httpx.Client | None = None, *,
+                    attempts: int = DOWNLOAD_ATTEMPTS,
+                    sleep: Callable[[float], None] = time.sleep) -> Path:
+    """Download a .dem.bz2 (resumable) and decompress it to ``dest_dem``."""
     dest_dem.parent.mkdir(parents=True, exist_ok=True)
     bz = dest_dem.with_suffix(".dem.bz2.part")
     own = client is None
     client = client or httpx.Client(timeout=120, follow_redirects=True)
     try:
-        with client.stream("GET", url, headers={"User-Agent": USER_AGENT}) as r:
-            if r.status_code == 404:
-                raise NotFound(f"replay not on Valve's server (yet or anymore): {url}")
-            if r.status_code >= 400:
-                raise ServerError(f"HTTP {r.status_code} downloading {url}")
-            with open(bz, "wb") as f:
-                f.writelines(r.iter_bytes(1 << 20))
-    except httpx.TransportError as e:
-        raise ServerError(f"network error downloading replay: {e}") from e
+        _fetch_bz2(url, bz, client, attempts, sleep)
+    except NotFound:
+        bz.unlink(missing_ok=True)
+        raise
     finally:
         if own:
             client.close()

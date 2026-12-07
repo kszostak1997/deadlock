@@ -150,3 +150,58 @@ def test_replay_folder_watcher(tmp_path):
     (tmp_path / "38000002.dem").write_bytes(fetch.DEMO_MAGIC)
     assert w.poll() == [38000002]
     assert w.poll() == []
+
+
+class _CutStream(httpx.SyncByteStream):
+    """Sends ``data`` then drops the connection, like Valve's CDN did."""
+
+    def __init__(self, data: bytes, cut: bool):
+        self.data, self.cut = data, cut
+
+    def __iter__(self):
+        yield self.data
+        if self.cut:
+            raise httpx.RemoteProtocolError("peer closed connection")
+
+
+def test_download_replay_resumes_after_cut(tmp_path):
+    payload = bz2.compress(fetch.DEMO_MAGIC + bytes(range(256)) * 400)
+    total = len(payload)
+    ranges = []
+
+    def handler(r):
+        rng = r.headers.get("range")
+        ranges.append(rng)
+        start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+        end = min(start + total // 3, total)  # each response stops a third of the way
+        part = payload[start:end]
+        status = 206 if rng else 200
+        headers = {"content-length": str(total - start)}
+        if rng:
+            headers["content-range"] = f"bytes {start}-{total - 1}/{total}"
+        return httpx.Response(status, headers=headers, stream=_CutStream(part, end < total))
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    out = fetch.download_replay("http://h/1.dem.bz2", tmp_path / "1.dem", client,
+                                sleep=lambda s: None)
+    assert out.read_bytes() == fetch.DEMO_MAGIC + bytes(range(256)) * 400
+    assert ranges[0] is None and all(r.startswith("bytes=") for r in ranges[1:])
+    assert len(ranges) >= 3
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_replay_keeps_part_when_giving_up(tmp_path):
+    payload = bz2.compress(fetch.DEMO_MAGIC + b"x" * 5000)
+
+    def handler(r):
+        rng = r.headers.get("range")
+        start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+        return httpx.Response(206 if rng else 200, headers={"content-length": str(len(payload))},
+                              stream=_CutStream(payload[start:start + 10], True))
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(fetch.ServerError):
+        fetch.download_replay("http://h/1.dem.bz2", tmp_path / "1.dem", client, attempts=3,
+                              sleep=lambda s: None)
+    part = tmp_path / "1.dem.bz2.part"
+    assert part.stat().st_size == 30  # kept for the next job retry, which resumes from here
