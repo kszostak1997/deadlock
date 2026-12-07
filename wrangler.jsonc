@@ -4,6 +4,9 @@
 {
   "name": "deadlock-builds",
   "compatibility_date": "2026-12-01",
+  // Serve the site at https://deadlock-builds.kszostak1997.workers.dev on every deploy.
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": "./top-matches/public"
   }
