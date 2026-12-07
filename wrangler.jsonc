@@ -1,0 +1,10 @@
+// Cloudflare Worker "deadlock-builds": serves the Top Matches site (top-matches/public).
+// This copy works when the Worker's root directory is left empty (repo root).
+// top-matches/wrangler.jsonc does the same when the root directory is "top-matches".
+{
+  "name": "deadlock-builds",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./top-matches/public"
+  }
+}
