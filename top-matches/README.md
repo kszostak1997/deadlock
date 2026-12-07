@@ -17,6 +17,10 @@ Open `public/index.html` in a browser.
 
 ## Deploy on Cloudflare Pages
 
-1. In the Cloudflare dashboard, open **Workers & Pages**, create a **Pages** project and choose to connect it to Git. Pick this repository.
-2. Framework preset: **None**. Build command: leave it empty. Build output directory: **`public`**.
-3. Save and deploy. Every push to `main` redeploys the site automatically.
+This site now lives in the `top-matches/` folder of the `kszostak1997/deadlock` repo.
+
+1. In the Cloudflare dashboard, open **Workers & Pages**, create a **Pages** project and connect it to Git. Pick `kszostak1997/deadlock`.
+2. Production branch: **`main`**. Framework preset: **None**. Build command: leave it empty.
+3. Under **Root directory (advanced)**, set **`top-matches`**. Build output directory: **`public`**.
+4. Optional: under **Build watch paths**, include only `top-matches/*`, so changes to the other apps don't redeploy this site.
+5. Save and deploy. Every push to `main` that touches `top-matches/` redeploys the site.

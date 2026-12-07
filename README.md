@@ -1,10 +1,17 @@
-# Deadlock coaching tools
+# Deadlock
 
-Two separate apps in one repo, sharing the Deadlock plumbing:
+Three Deadlock tools in one repo. For now each one is its own separate site; they will be
+combined into one website later.
 
-- **AimCoach** (`aimcoach/`): aim and sensitivity coach from your mouse input plus replays.
-- **ReplayCoach** (`replaycoach/`): full match analysis from replays, benchmarked against
-  Deadlock Night Shift pros. Plan: [docs/REPLAYCOACH_PLAN.md](docs/REPLAYCOACH_PLAN.md).
+| App | Folder | What it is | Run / deploy |
+| --- | --- | --- | --- |
+| **AimCoach** | `aimcoach/` | Aim and sensitivity coach from your mouse input plus replays | `uv run aimcoach` → http://127.0.0.1:8765 |
+| **ReplayCoach** | `replaycoach/` | Match replay analysis, benchmarked against Deadlock Night Shift pros | `uv run replaycoach` → http://127.0.0.1:8766 |
+| **Top Matches** | `top-matches/` | Static site: each hero's best ranked games and the best heroes per stat | Cloudflare Pages, see [top-matches/README.md](top-matches/README.md) |
+
+AimCoach and ReplayCoach share one Python project (`pyproject.toml`, `uv sync`) and the
+Deadlock plumbing in `aimcoach/deadlock/`. Top Matches is a single HTML file with no build.
+ReplayCoach plan: [docs/REPLAYCOACH_PLAN.md](docs/REPLAYCOACH_PLAN.md).
 
 ## ReplayCoach
 
