@@ -14,6 +14,8 @@ NEAR_M = 15.0          # a neutral/trooper died "near me"
 CAMP_GAP_S = 12.0      # neutral deaths closer than this in time and space are one camp
 CAMP_RADIUS_M = 20.0
 SHOP_BANK_SOULS = 3000
+TELEPORT_M = 15.0      # a jump this big in one tick is a respawn/teleport, not walking
+WAVE_GAP_S = 8.0       # enemy trooper deaths closer than this (and near me) are one wave
 
 SOURCE_GROUPS = {   # keyword in boon's gold source name -> group (first match wins)
     "jungle": ("neutral",),
@@ -68,8 +70,21 @@ def analyze(ctx: MatchContext) -> Result:
         dt = np.diff(t, append=t[-1]) if t.size else t
         m["shop_bank_s"] = float(dt[shop & (souls >= SHOP_BANK_SOULS) & alive].sum())
 
+    # Farming while alive, and souls per distance travelled (route efficiency).
+    if t.size > 1:
+        d_nw = np.diff(_ffill(nw))
+        gained = float(d_nw[(d_nw > 0) & alive[1:]].sum())
+        alive_min = float(np.diff(t)[alive[1:]].sum()) / 60
+        m["souls_per_min_alive"] = gained / alive_min if alive_min > 1 else None
+        step = np.hypot(np.diff(ctx.pos[:, 0]), np.diff(ctx.pos[:, 1])) / UNITS_PER_M
+        ok = alive[1:] & alive[:-1] & np.isfinite(step) & (step < TELEPORT_M)
+        dist_100m = float(step[ok].sum()) / 100
+        m["souls_per_100m"] = gained / dist_100m if dist_100m > 5 else None
+
     r.merge(_sources(ctx))
-    r.merge(_jungle(ctx))
+    jungle = _jungle(ctx)
+    r.merge(jungle)
+    r.merge(_waves_and_route(ctx, jungle.charts.get("camps")))
     r.charts["net_worth"] = resample_series(t, nw)
     if "souls" in ctx.me.columns:
         r.charts["unspent"] = resample_series(t, souls)
@@ -242,4 +257,42 @@ def _jungle(ctx: MatchContext) -> Result:
                          "x": [float(c["pos"][0]) for c in camps],
                          "y": [float(c["pos"][1]) for c in camps],
                          "n": [c["n"] for c in camps]}
+    return r
+
+
+def _waves_and_route(ctx: MatchContext, camps: dict | None) -> Result:
+    """Waves cleared after laning (enemy trooper deaths near me, clustered in time) and the
+    farming route: camps and waves in the order I took them."""
+    r = Result()
+    td = ctx.parsed.frames.get("trooper_deaths")
+    waves: list[dict] = []
+    if td is not None and not td.is_empty() and ctx.team is not None and \
+            {"tick", "x", "y", "z", "team_num"} <= set(td.columns):
+        enemy = td.filter(pl.col("team_num") != ctx.team).sort("tick")
+        ticks = ctx.me["tick"].to_numpy()
+        idx = np.clip(np.searchsorted(ticks, enemy["tick"].to_numpy()), 0, ticks.size - 1)
+        ep = np.column_stack([enemy["x"].to_numpy(), enemy["y"].to_numpy(),
+                              enemy["z"].to_numpy()])
+        near = (np.linalg.norm(ctx.pos[idx] - ep, axis=1) / UNITS_PER_M <= NEAR_M) & \
+            ctx.alive[idx]
+        for ti, p in zip(ctx.t(enemy["tick"].to_numpy())[near], ep[near], strict=False):
+            if waves and ti - waves[-1]["t_end"] <= WAVE_GAP_S:
+                waves[-1]["t_end"] = ti
+                waves[-1]["n"] += 1
+            else:
+                waves.append({"t": ti, "t_end": ti, "x": float(p[0]), "y": float(p[1]), "n": 1})
+    after = [w for w in waves if w["t"] >= LANE_END_S and w["n"] >= 2]
+    mid_minutes = max(0.0, ctx.duration_s - LANE_END_S) / 60
+    if mid_minutes >= 2:
+        r.metrics["waves_per_min"] = len(after) / mid_minutes if td is not None else None
+        n_camps = sum(1 for t in (camps or {}).get("t", []) if t * 60 >= LANE_END_S)
+        r.metrics["farm_stops_per_min"] = (len(after) + n_camps) / mid_minutes
+    stops = [{"t": round(w["t"] / 60, 2), "kind": "wave", "x": w["x"], "y": w["y"],
+              "n": w["n"]} for w in after]
+    if camps:
+        stops += [{"t": t, "kind": "camp", "x": x, "y": y, "n": n} for t, x, y, n in
+                  zip(camps["t"], camps["x"], camps["y"], camps["n"], strict=False)
+                  if t * 60 >= LANE_END_S]
+    stops.sort(key=lambda s: s["t"])
+    r.charts["route"] = {"stops": stops}
     return r

@@ -19,6 +19,7 @@ from aimcoach.web.site import _base, site_ctx
 
 from ..analysis.catalog import CATEGORIES, METRICS, by_category, fmt
 from ..analysis.report import read_report
+from ..benchmark.compare import focus_areas
 from ..benchmark.roster import Pro, load_roster, save_roster
 from ..config import Settings
 from ..db import Database
@@ -164,8 +165,9 @@ def create_app(paths: Paths | None = None) -> FastAPI:
         hist.reverse()
         bench = db.bench_values(metric)
         median = sorted(bench)[len(bench) // 2] if bench else None
+        focus = focus_areas(db, player) if player else []
         return render(request, "trends.html", players=plist, player=player, metric=metric,
-                      hist=hist, pro_median=median, groups=by_category())
+                      hist=hist, pro_median=median, groups=by_category(), focus=focus)
 
     # ---- benchmark -------------------------------------------------------------------------
     @app.get("/benchmark", response_class=HTMLResponse)

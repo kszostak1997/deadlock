@@ -92,6 +92,28 @@ def test_analyzers(parsed):
     assert res.charts["net_worth"]["t"]
 
 
+def test_lane_route_and_death_context(parsed):
+    _, res = analyze_parsed(parsed, F.ME)
+    m = res.metrics
+    # Lane: opponent earns 14/s vs my 12/s => -1200 at 10:00; equal last hits; the only lane
+    # hero damage is mine (100 at 3:19); no deaths before 10:00.
+    assert m["nw_lead_10"] == pytest.approx(-1200, abs=20)
+    assert m["lh_lead_10"] == pytest.approx(0, abs=1)
+    assert m["lane_damage_share"] == 100
+    assert m["lane_deaths"] == 0
+    # Farming: 720/min while alive; ~1.27 m/s walking => ~945 souls per 100 m.
+    assert m["souls_per_min_alive"] == pytest.approx(720, rel=0.02)
+    assert m["souls_per_100m"] == pytest.approx(945, rel=0.05)
+    # Route: three camps after 10:00, no waves (troopers only die in lane).
+    assert m["farm_stops_per_min"] == pytest.approx(3 / 10, rel=0.01)
+    assert m["waves_per_min"] == 0
+    assert [s["kind"] for s in res.charts["route"]["stops"]] == ["camp"] * 3
+    # Died alone, nobody near: isolated but not outnumbered.
+    assert m["deaths_outnumbered"] == 0
+    death = res.charts["deaths"]["rows"][0]
+    assert death["enemies_near"] == 0 and death["outnumbered"] is False
+
+
 DUR_S = F.DUR_S
 
 
@@ -189,6 +211,24 @@ def test_compare_percentiles(rpaths):
     assert gap[0]["metric"] == "active_cd_eff"
     scores = cmp.category_scores(comp)
     assert scores["combat"] == 100 and scores["items"] == 0
+
+
+def test_focus_areas_prefer_consistent_gaps(rpaths):
+    db = Database(rpaths.db)
+    for i in range(10):
+        db.save_bench_samples(i, 900 + i, 7, "pub", None,
+                              {"souls_per_min": 600 + 20 * i, "deaths_per_10": 1 + 0.2 * i,
+                               "active_cd_eff": 50 + i})
+    db.add_player(F.ME)
+    for g in range(4):
+        mid = 1000 + g
+        db.upsert_match(mid, F.ME, status="analyzed", start_time=float(g), hero_id=7)
+        # Farming is always below the pros; deaths are fine; one bad active-item game.
+        db.save_metrics(mid, F.ME, 7, {"souls_per_min": 550, "deaths_per_10": 0.5,
+                                       "active_cd_eff": 10 if g == 0 else 80})
+    focus = cmp.focus_areas(db, F.ME)
+    assert [f["metric"] for f in focus] == ["souls_per_min"]
+    assert focus[0]["games"] == 4 and focus[0]["gap_games"] == 4
 
 
 def test_roster_roundtrip(rpaths):

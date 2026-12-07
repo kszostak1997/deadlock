@@ -2,6 +2,14 @@
 {% block head %}<script src="{{ base }}/static/shared/vendor/plotly.min.js"></script>{% endblock %}
 {% block main %}
 <h1>Trends</h1>
+{% if focus %}
+<h2>Focus areas (last 10 games)</h2>
+<p class="muted">Gaps to the pros that keep coming back, not one bad game.</p>
+<table><thead><tr><th>Metric</th><th>Your median</th><th>Pro percentile</th><th>Games behind</th><th>Tip</th></tr></thead>
+<tbody>{% for f in focus %}<tr><td><a href="{{ base }}/trends?player={{ player }}&metric={{ f.metric }}">{{ f.label }}</a></td>
+  <td>{{ fmt(f.metric, f.median_value) }}</td><td>{{ '%.0f' % f.median_percentile }}</td>
+  <td>{{ f.gap_games }} of {{ f.games }}</td><td class="muted">{{ f.tip }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
 <form method="get" action="{{ base }}/trends">
   <select name="player">{% for p in players %}<option value="{{ p.account_id }}" {{ 'selected' if p.account_id == player }}>{{ p.name or p.account_id }}</option>{% endfor %}</select>
   <select name="metric">{% for cat, ms in groups.items() %}<optgroup label="{{ CATEGORIES[cat] }}">

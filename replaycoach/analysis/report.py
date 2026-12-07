@@ -7,13 +7,13 @@ import logging
 from pathlib import Path
 
 from ..deadlock.parse import ParsedMatch
-from . import abilities, combat, economy, items, metadata, movement
+from . import abilities, combat, economy, items, lane, metadata, movement
 from .context import MatchContext, Result
 from .uses import find_uses
 
 log = logging.getLogger(__name__)
 
-ANALYZERS = ("economy", "items", "abilities", "movement", "combat")
+ANALYZERS = ("lane", "economy", "items", "abilities", "movement", "combat")
 
 
 def analyze_parsed(parsed: ParsedMatch, account_id: int,
@@ -22,6 +22,7 @@ def analyze_parsed(parsed: ParsedMatch, account_id: int,
     uses = find_uses(ctx)
     out = Result()
     steps = {
+        "lane": lambda: lane.analyze(ctx),
         "economy": lambda: economy.analyze(ctx),
         "items": lambda: items.analyze(ctx, uses),
         "abilities": lambda: abilities.analyze(ctx, uses),

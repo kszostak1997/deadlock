@@ -93,3 +93,41 @@ def pro_gap(comp: dict[str, Comparison], n: int = 3) -> list[dict]:
                      "tip": m.tip, "priority": (GAP_BELOW - c.percentile) * m.weight})
     rows.sort(key=lambda r: -r["priority"])
     return rows[:n]
+
+
+FOCUS_MIN_GAMES = 3
+
+
+def focus_areas(db: Database, account_id: int, last_n: int = 10, n: int = 3) -> list[dict]:
+    """What to work on across the last ``last_n`` analysed games, not just one.
+
+    For each scored metric: the median percentile vs pros over those games and how often it was
+    a gap (< GAP_BELOW). Priority = (GAP_BELOW - median) x weight x share of games it was a gap,
+    so a weakness that shows up every game outranks one bad game.
+    """
+    games = [r for r in db.list_matches(account_id) if r["status"] == "analyzed"][:last_n]
+    per_metric: dict[str, list[float]] = {}
+    values: dict[str, list[float]] = {}
+    for g in games:
+        metrics = db.get_metrics(g["match_id"], account_id)
+        for c in compare(db, metrics, g["hero_id"]).values():
+            if c.percentile is None or METRICS[c.metric].weight <= 0:
+                continue
+            per_metric.setdefault(c.metric, []).append(c.percentile)
+            values.setdefault(c.metric, []).append(c.value)
+    rows = []
+    for mid, pcts in per_metric.items():
+        if len(pcts) < FOCUS_MIN_GAMES:
+            continue
+        med = float(np.median(pcts))
+        share = sum(p < GAP_BELOW for p in pcts) / len(pcts)
+        if med >= GAP_BELOW:
+            continue
+        m = METRICS[mid]
+        rows.append({"metric": mid, "label": m.label, "category": m.category,
+                     "median_percentile": med, "games": len(pcts),
+                     "gap_games": int(round(share * len(pcts))),
+                     "median_value": float(np.median(values[mid])), "tip": m.tip,
+                     "priority": (GAP_BELOW - med) * m.weight * share})
+    rows.sort(key=lambda r: -r["priority"])
+    return rows[:n]

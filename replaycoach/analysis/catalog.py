@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,7 @@ class Metric:
 
 
 CATEGORIES = {
+    "lane": "Laning (0-10 min)",
     "economy": "Economy and farming",
     "items": "Items",
     "abilities": "Abilities",
@@ -32,31 +33,58 @@ CATEGORIES = {
 }
 
 _M = [
+    # ---- lane ------------------------------------------------------------------------------
+    Metric("nw_lead_10", "Net worth lead over lane opponent at 10:00", "lane", "", weight=3,
+           fmt="{:+.0f}", help="Your net worth minus your lane opponent's (average if two).",
+           tip="You lose the lane economically: secure your orbs, deny theirs, and trade when "
+               "their abilities are on cooldown."),
+    Metric("lh_lead_10", "Last-hit lead at 10:00", "lane", "", weight=1, fmt="{:+.0f}"),
+    Metric("lane_damage_share", "Lane trades won", "lane", "%", weight=2, fmt="{:.0f}",
+           help="Hero damage you dealt to your lane opponents ÷ dealt + taken, 0-10 min.",
+           tip="You take more than you give in lane. Trade when they last-hit, and back off "
+               "when their key ability is up."),
+    Metric("lane_hero_damage_per_min", "Hero damage per minute, laning", "lane", "/min",
+           weight=1, fmt="{:.0f}"),
+    Metric("lane_deaths", "Deaths before 10:00", "lane", "", better="low", weight=2,
+           fmt="{:.0f}", tip="Dying in lane hands over the lane. Respect their kill pressure "
+                             "and keep track of the enemy roamer."),
     # ---- economy ---------------------------------------------------------------------------
     Metric("souls_per_min", "Souls per minute", "economy", "/min", weight=3, fmt="{:.0f}",
            help="Net worth gained per minute over the whole match.",
            tip="Farm between fights: clear a camp or a wave on every rotation."),
-    Metric("souls_per_min_lane", "Souls per minute, laning (0-10)", "economy", "/min",
+    Metric("souls_per_min_lane", "Souls per minute, laning (0-10)", "lane", "/min",
            weight=2, fmt="{:.0f}", help="Net worth per minute in the first 10 minutes.",
            tip="Last-hit and secure orbs; take the jungle camp near your lane on waves' downtime."),
     Metric("souls_per_min_mid", "Souls per minute, mid game (10-25)", "economy", "/min",
            weight=2, fmt="{:.0f}", tip="After laning, keep a route: wave, camps, wave."),
     Metric("souls_per_min_late", "Souls per minute, late (25+)", "economy", "/min", fmt="{:.0f}"),
+    Metric("souls_per_min_alive", "Souls per minute alive", "economy", "/min", weight=2,
+           fmt="{:.0f}", help="Souls gained while alive ÷ minutes alive: farming speed with "
+                              "deaths taken out.",
+           tip="Your farming pace itself is slow: always be hitting a wave, camp or orb."),
+    Metric("souls_per_100m", "Souls per 100 m travelled", "economy", "", weight=1,
+           fmt="{:.0f}", help="Route efficiency: souls gained while alive ÷ distance walked.",
+           tip="You walk a lot for little: link nearby camps and waves into one loop."),
+    Metric("waves_per_min", "Waves cleared per minute (after laning)", "economy", "/min",
+           weight=1, fmt="{:.2f}", help="Groups of 2+ enemy troopers killed near you.",
+           tip="Catch side waves between camps; they're free souls and map pressure."),
+    Metric("farm_stops_per_min", "Farm stops per minute (after laning)", "economy", "/min",
+           weight=1, fmt="{:.2f}", help="Camps + waves per minute: how dense your route is."),
     Metric("nw_10", "Net worth at 10:00", "economy", "", weight=1, fmt="{:.0f}"),
     Metric("nw_20", "Net worth at 20:00", "economy", "", weight=1, fmt="{:.0f}"),
     Metric("nw_30", "Net worth at 30:00", "economy", "", weight=0, fmt="{:.0f}"),
     Metric("last_hits", "Last hits", "economy", "", weight=0, fmt="{:.0f}"),
-    Metric("last_hits_per_min_lane", "Last hits per minute, laning", "economy", "/min",
+    Metric("last_hits_per_min_lane", "Last hits per minute, laning", "lane", "/min",
            weight=1.5, fmt="{:.1f}", tip="Practice last-hitting troopers; it's the base of lane."),
     Metric("denies", "Soul denies", "economy", "", weight=0, fmt="{:.0f}"),
-    Metric("denies_per_min_lane", "Denies per minute, laning", "economy", "/min", weight=1.5,
+    Metric("denies_per_min_lane", "Denies per minute, laning", "lane", "/min", weight=1.5,
            fmt="{:.2f}", help="Orbs you shot before the enemy could secure them, first 10 min.",
            tip="Shoot enemy-side orbs after their troopers die: each deny is souls they lose."),
-    Metric("denied_against", "Souls orbs denied against you (laning)", "economy", "",
+    Metric("denied_against", "Souls orbs denied against you (laning)", "lane", "",
            better="low", weight=1, fmt="{:.0f}",
            help="Denies by your lane opponent(s) in the first 10 minutes.",
            tip="Secure your orbs faster: stand closer to the dying trooper and shoot the orb."),
-    Metric("lane_trooper_share", "Lane trooper share", "economy", "%", weight=1, fmt="{:.0f}",
+    Metric("lane_trooper_share", "Lane trooper share", "lane", "%", weight=1, fmt="{:.0f}",
            help="Your last hits ÷ enemy troopers that died near you during laning."),
     Metric("farm_uptime", "Farming uptime", "economy", "%", weight=1.5, fmt="{:.0f}",
            help="Share of alive time with soul income in the surrounding 10 s.",
@@ -162,11 +190,71 @@ _M = [
     Metric("isolated_deaths", "Isolated deaths", "combat", "", better="low", weight=1.5,
            fmt="{:.0f}", help="Deaths with no living ally within 25 m.",
            tip="You get caught alone. Farm the side of the map your team is on."),
+    Metric("deaths_outnumbered", "Deaths while outnumbered", "combat", "", better="low",
+           weight=1.5, fmt="{:.0f}",
+           help="More living enemies than allies (you included) within 25 m when you died.",
+           tip="You take fights you can't win. Check the minimap and wait for your team."),
     Metric("objective_damage_per_min", "Objective damage per minute", "combat", "/min",
            weight=1, fmt="{:.0f}"),
     Metric("teamfight_presence", "Teamfight presence", "combat", "%", weight=1, fmt="{:.0f}",
            help="Share of teamfights you took part in."),
 ]
+
+# Definitions for metrics whose label alone doesn't say exactly how they're measured.
+_HELP = {
+    "lh_lead_10": "Your last hits minus your lane opponent's (average if two) at 10:00.",
+    "lane_hero_damage_per_min": "Hero damage you dealt to your lane opponents per minute, "
+                                "0-10 min.",
+    "lane_deaths": "Times you died before 10:00.",
+    "souls_per_min_mid": "Net worth gained per minute between 10:00 and 25:00.",
+    "souls_per_min_late": "Net worth gained per minute after 25:00.",
+    "nw_10": "Net worth (spent + unspent souls) at 10:00.",
+    "nw_20": "Net worth at 20:00.",
+    "nw_30": "Net worth at 30:00.",
+    "last_hits": "Troopers and neutrals you last-hit, whole match.",
+    "last_hits_per_min_lane": "Last hits per minute in the first 10 minutes.",
+    "denies": "Enemy soul orbs you shot first, whole match.",
+    "share_lane": "Share of your souls from lane troopers (game's own soul-source totals).",
+    "share_jungle": "Share of your souls from neutral camps.",
+    "share_heroes": "Share of your souls from hero kills and assists.",
+    "share_objectives": "Share of your souls from objectives, bosses and team bonuses.",
+    "share_other": "Share of your souls from the urn, crates and anything else.",
+    "camps_per_min": "Neutral camps you cleared per minute after 10:00. A camp = neutral "
+                     "deaths within 15 m of you, 12 s and 20 m of each other.",
+    "avg_unspent": "Average souls in your pocket while alive.",
+    "souls_lost_on_death": "Unspent souls you held at the moment of each death, averaged.",
+    "shop_bank_s": "Seconds standing in a shop while holding 3,000+ unspent souls.",
+    "items_bought": "Items purchased, whole match.",
+    "items_sold": "Items sold back, whole match.",
+    "first_t3_min": "Minute your first tier-3 item was completed.",
+    "first_t4_min": "Minute your first tier-4 item was completed.",
+    "active_items_owned": "Items with an active you owned at any point.",
+    "active_uses_per_10": "Active item uses per 10 minutes of ownership, summed over "
+                          "your active items.",
+    "died_with_active_ready": "Deaths where an active item you owned was off cooldown.",
+    "ability_casts_per_10": "Hero ability casts per 10 minutes of match time (movement "
+                            "abilities and items not counted).",
+    "ult_casts": "Ultimate casts.",
+    "ult_ready_unused_s": "Average seconds your ultimate was off cooldown before you used it.",
+    "died_with_ult_ready": "Deaths with your ultimate off cooldown.",
+    "dashes_per_min": "Ground dashes per minute alive.",
+    "air_dashes_per_min": "Dashes started in the air per minute alive.",
+    "slides_per_min": "Slides per minute alive.",
+    "jumps_per_min": "Jumps and wall jumps per minute alive.",
+    "mantles_per_min": "Mantles (climbing ledges) per minute alive.",
+    "zipline_pct": "Share of alive time riding ziplines (on a zipline path and moving fast).",
+    "zipline_trips": "Separate zipline rides of 2 s or more.",
+    "kills": "Hero kills.",
+    "deaths": "Deaths.",
+    "assists": "Assists.",
+    "deaths_per_10": "Deaths per 10 minutes of match time.",
+    "hero_damage_per_min": "Damage to enemy heroes per minute.",
+    "kill_participation": "Your kills + assists ÷ your team's kills.",
+    "time_dead_pct": "Share of the match spent waiting to respawn.",
+    "objective_damage_per_min": "Damage to guardians, walkers, shrines and the patron per "
+                                "minute.",
+}
+_M = [replace(m, help=m.help or _HELP.get(m.id, "")) for m in _M]
 
 METRICS: dict[str, Metric] = {m.id: m for m in _M}
 

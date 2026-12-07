@@ -97,11 +97,18 @@ if (document.getElementById('ch-map')) {
   const tr = [];
   if (R.path) tr.push({x:R.path.x, y:R.path.y, mode:'markers', name:'Your path',
     marker:{size:3, color:R.path.t, colorscale:'Viridis', opacity:.5}, text:R.path.t.map(t => t+' min')});
-  if (R.camps) tr.push({x:R.camps.x, y:R.camps.y, mode:'markers+lines', name:'Camps (route)',
+  if (R.route && R.route.stops.length) {
+    const S = R.route.stops;
+    tr.push({x:S.map(s => s.x), y:S.map(s => s.y), mode:'markers+lines', name:'Farm route (after 10:00)',
+      marker:{size:9, symbol:S.map(s => s.kind === 'camp' ? 'diamond' : 'circle'),
+              color:S.map(s => s.kind === 'camp' ? '#5cc28a' : '#d9b44a')},
+      line:{width:1, dash:'dot'}, text:S.map(s => s.t+' min, '+s.kind+' ('+s.n+')')});
+  } else if (R.camps) tr.push({x:R.camps.x, y:R.camps.y, mode:'markers+lines', name:'Camps (route)',
     marker:{size:9, symbol:'diamond', color:'#5cc28a'}, line:{width:1, dash:'dot'}, text:R.camps.t.map(t => t+' min')});
   if (R.deaths) tr.push({x:R.deaths.rows.map(d => d.x), y:R.deaths.rows.map(d => d.y), mode:'markers',
     name:'Deaths', marker:{size:12, symbol:'x', color:R.deaths.rows.map(d => d.isolated ? '#e06a5a' : '#e6e6e6')},
-    text:R.deaths.rows.map(d => d.t+' min' + (d.isolated ? ' (alone)' : ''))});
+    text:R.deaths.rows.map(d => d.t+' min' + (d.isolated ? ' (alone)' : '') +
+      (d.outnumbered ? ' (outnumbered '+d.enemies_near+' v '+((d.allies_near||0)+1)+')' : ''))});
   if (tr.length) Plotly.newPlot('ch-map', tr, L('Map: path, jungle route and deaths',
     {xaxis:{visible:false}, yaxis:{visible:false, scaleanchor:'x'}}), C);
 }
