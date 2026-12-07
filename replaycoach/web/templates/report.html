@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block head %}<script src="/static/shared/vendor/plotly.min.js"></script>{% endblock %}
+{% block main %}
+<p><a href="/matches">← Matches</a></p>
+<h1>Match {{ m.match_id }}{% if m.hero_id %} · {{ hero(m.hero_id) }}{% endif %}
+  {% if m.result %}<span class="{{ m.result }}">· {{ m.result }}</span>{% endif %}</h1>
+<p class="muted">{{ m.start_time | time }} · {{ m.duration_s | dur }} ·
+  <span class="pill {{ m.status }}">{{ status_label(m.status) }}</span>
+  {% if rep %} · {{ 'full replay analysis' if rep.tier == 'replay' else 'quick report from match data' }}{% endif %}
+  · <a href="?rescore=1">re-compare with latest pro data</a></p>
+
+{% if not rep %}
+<p class="muted">No report yet. It appears here by itself once the match data arrives.</p>
+{% else %}
+{% set cmp = rep.compare or {} %}
+<div class="cards">
+  <div class="card"><div class="lbl">Pro score</div>
+    <div class="big">{{ '%.0f' % rep.overall if rep.overall is not none else '–' }}</div>
+    <div class="lbl">0–100, 50 = median pro</div></div>
+  {% for cat, label in CATEGORIES.items() %}
+  <div class="card"><div class="lbl">{{ label }}</div>
+    <div class="big">{{ '%.0f' % rep.scores[cat] if rep.scores and rep.scores[cat] is not none else '–' }}</div></div>
+  {% endfor %}
+</div>
+{% if rep.overall is none %}
+<p class="note">No pro comparison yet: add pro Steam ids on the Pro benchmark page and the
+benchmark fills itself from their replays.</p>
+{% endif %}
+
+{% if rep.gap %}
+<section><h2>Biggest gaps to the pros</h2>
+{% for g in rep.gap %}
+<div class="gap"><strong>{{ g.label }}</strong>: you {{ fmt(g.metric, g.value) }}, pro median
+  {{ fmt(g.metric, g.pro_median) }} (better than {{ '%.0f' % g.percentile }}% of pro games)
+  <div class="tip">{{ g.tip }}</div></div>
+{% endfor %}
+</section>
+{% endif %}
+{% for n in rep.notes %}<p class="note">{{ n }}</p>{% endfor %}
+
+{% for cat, metrics in groups.items() %}
+<section id="{{ cat }}"><h2>{{ CATEGORIES[cat] }}</h2>
+<table>
+  <thead><tr><th>Metric</th><th>You</th><th>Pro median</th><th>Pro middle half</th><th>vs pros</th></tr></thead>
+  {% for mm in metrics %}{% if mm.id in rep.metrics %}
+  {% set c = cmp.get(mm.id, {}) %}
+  <tr title="{{ mm.help }}">
+    <td>{{ mm.label }}</td>
+    <td><strong>{{ fmt(mm.id, rep.metrics[mm.id]) }}</strong></td>
+    <td>{{ fmt(mm.id, c.pro_median) if c.pro_median is not none else '–' }}</td>
+    <td class="muted">{% if c.pro_p25 is not none %}{{ fmt(mm.id, c.pro_p25) }} – {{ fmt(mm.id, c.pro_p75) }}{% endif %}
+      {% if c.scope == 'all heroes' %}<span title="Not enough pro games on this hero yet">*</span>{% endif %}</td>
+    <td>{% if c.percentile is not none %}
+      <div class="bar" title="Better than {{ '%.0f' % c.percentile }}% of pro games"><span class="{{ 'good' if c.percentile >= 50 else ('bad' if c.percentile < 25 else '') }}" style="width:{{ c.percentile }}%"></span></div>
+      {% endif %}</td>
+  </tr>
+  {% endif %}{% endfor %}
+</table>
+{% if cat == 'economy' %}<div id="ch-economy" class="chart"></div>{% if rep.charts.soul_sources %}<div id="ch-sources" class="chart"></div>{% endif %}{% endif %}
+{% if cat == 'items' and rep.charts.items %}
+  <h3>Build timeline</h3>
+  <table>{% for it in rep.charts.items.timeline %}<tr><td>{{ '%.1f' % it.t }} min</td>
+    <td>{{ it.name }}{% if it.sold %} <span class="muted">(sold)</span>{% endif %}</td>
+    <td class="muted">{{ 'T%s' % it.tier if it.tier }}</td></tr>{% endfor %}</table>
+  {% if rep.charts.active_items %}<h3>Active items</h3>
+  <table><tr><th>Item</th><th>Uses</th><th>Cooldown</th><th>Efficiency</th></tr>
+  {% for a in rep.charts.active_items.rows %}<tr><td>{{ a.name }}</td><td>{{ a.uses }}</td><td>{{ a.cooldown_s }} s</td><td>{{ a.efficiency }}%</td></tr>{% endfor %}</table>{% endif %}
+{% endif %}
+{% if cat == 'abilities' and rep.charts.abilities %}
+  <table><tr><th>Ability</th><th>Casts</th><th>Cooldown</th><th>Efficiency</th></tr>
+  {% for a in rep.charts.abilities.rows %}<tr><td>{{ a.name or a.ability_id }}</td><td>{{ a.uses }}</td><td>{{ a.cooldown_s }} s</td><td>{{ a.efficiency }}%</td></tr>{% endfor %}</table>
+{% endif %}
+{% if cat == 'movement' and rep.charts.movement_uses %}<div id="ch-movement" class="chart"></div>{% endif %}
+{% if cat == 'combat' %}<div id="ch-map" class="chart" style="height:520px"></div>{% endif %}
+</section>
+{% endfor %}
+
+<script>
+const R = {{ rep.charts | json | safe }};
+const L = (title, extra) => Object.assign({title, paper_bgcolor:'#1c1f25', plot_bgcolor:'#1c1f25',
+  font:{color:'#e6e6e6'}, margin:{t:40,r:20,b:40,l:50}}, extra||{});
+const C = {displayModeBar:false, responsive:true};
+if (R.net_worth) {
+  const tr = [{x:R.net_worth.t, y:R.net_worth.v, name:'Net worth', line:{color:'#e0a84a'}}];
+  if (R.unspent) tr.push({x:R.unspent.t, y:R.unspent.v, name:'Unspent souls', line:{color:'#8a9099'}});
+  Plotly.newPlot('ch-economy', tr, L('Souls over time', {xaxis:{title:'minute'}}), C);
+}
+if (R.soul_sources) Plotly.newPlot('ch-sources', [{type:'pie', labels:R.soul_sources.labels,
+  values:R.soul_sources.values, hole:.5}], L('Where your souls came from'), C);
+if (R.movement_uses) {
+  const kinds = [...new Set(R.movement_uses.kind)];
+  Plotly.newPlot('ch-movement', kinds.map(k => ({type:'histogram', name:k,
+    x:R.movement_uses.t.filter((_, i) => R.movement_uses.kind[i] === k), xbins:{size:1}})),
+    L('Movement uses per minute', {barmode:'stack', xaxis:{title:'minute'}}), C);
+}
+if (document.getElementById('ch-map')) {
+  const tr = [];
+  if (R.path) tr.push({x:R.path.x, y:R.path.y, mode:'markers', name:'Your path',
+    marker:{size:3, color:R.path.t, colorscale:'Viridis', opacity:.5}, text:R.path.t.map(t => t+' min')});
+  if (R.camps) tr.push({x:R.camps.x, y:R.camps.y, mode:'markers+lines', name:'Camps (route)',
+    marker:{size:9, symbol:'diamond', color:'#5cc28a'}, line:{width:1, dash:'dot'}, text:R.camps.t.map(t => t+' min')});
+  if (R.deaths) tr.push({x:R.deaths.rows.map(d => d.x), y:R.deaths.rows.map(d => d.y), mode:'markers',
+    name:'Deaths', marker:{size:12, symbol:'x', color:R.deaths.rows.map(d => d.isolated ? '#e06a5a' : '#e6e6e6')},
+    text:R.deaths.rows.map(d => d.t+' min' + (d.isolated ? ' (alone)' : ''))});
+  if (tr.length) Plotly.newPlot('ch-map', tr, L('Map: path, jungle route and deaths',
+    {xaxis:{visible:false}, yaxis:{visible:false, scaleanchor:'x'}}), C);
+}
+</script>
+{% endif %}
+{% endblock %}
