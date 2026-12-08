@@ -11,6 +11,11 @@ Definitions are in docs/ANALYSIS_CRITERIA.md (AimCoach part). In short:
   required = primary + corrections. Gain g = (primary . required) / |required|^2;
   g > 1 overshoot, g < 1 undershoot. This is the "mouse-only" estimate from docs/PLAN.md:
   it needs more samples and gets lower confidence than the replay-based one.
+* Physical side: with the mouse DPI the same flicks are measured in centimetres on the pad,
+  per direction (right / left / up / down). A flick is *cut short* when it undershoots
+  (gain < ``CUT_SHORT_GAIN``) and the first correction continues the same way. One side cut
+  short much more often than the other, or long flicks to one side stopping early while short
+  ones land, points to a physical limit (arm, pad edge, grip) rather than sensitivity.
 """
 
 from __future__ import annotations
@@ -39,6 +44,12 @@ MIN_FLICKS_RULE = 60    # mouse-only sensitivity rule needs this many flicks
 GAIN_OK = (0.97, 1.03)
 MAX_CHANGE = 0.08
 JITTER_LIMIT_DEG = 0.25  # ~25% of a head's angular width at ~15 m (assumed)
+CUT_SHORT_GAIN = 0.9
+LARGE_DEG = 25.0
+MIN_DIR_FLICKS = 5
+SIDE_GAP_PCT = 15.0     # cut-short share one side vs the other that counts as lopsided
+REACH_DROP = 0.08       # long flicks this much shorter than short ones on the same side
+DIRECTIONS = ("right", "left", "up", "down")
 
 
 @dataclass
@@ -53,7 +64,17 @@ class Flick:
     settle_ms: int         # primary end -> last correction end
     peak_dps: float
     dx_deg: float          # signed horizontal component of required (+ = right)
-    dy_deg: float
+    dy_deg: float          # signed vertical component of required (+ = down, mouse pulled back)
+
+    @property
+    def direction(self) -> str:
+        if abs(self.dx_deg) >= abs(self.dy_deg):
+            return "right" if self.dx_deg > 0 else "left"
+        return "down" if self.dy_deg > 0 else "up"
+
+    @property
+    def cut_short(self) -> bool:
+        return self.first_corr == "under" and self.gain < CUT_SHORT_GAIN
 
 
 def bin_mouse(mouse: pl.DataFrame, deg_per_count: float, look: np.ndarray | None = None):
@@ -231,17 +252,69 @@ def analyze(mouse: pl.DataFrame, deg_per_count: float, *, dpi: int = 800,
         m["gain_first_5min"] = _median(first) if len(first) >= 10 else None
         m["gain_last_10min"] = _median(last) if len(last) >= 10 and \
             dx.size > 20 * 60000 else None
+        m.update(physical(flicks, deg_per_count, dpi))
     j, fire_s = jitter(dx, dy, held, segs)
     m["hold_jitter_deg"] = j
     m["firing_s"] = fire_s
     counts = dx / deg_per_count if deg_per_count else dx
     m["pad_range_p95_cm"] = pad_range(counts, dpi)
+    m["cm_per_360"] = cm_per_360(deg_per_count, dpi)
     recs = recommend(m, pad_width_cm)
     return {"metrics": m, "recommendations": recs, "deg_per_count": deg_per_count,
-            "dpc_source": dpc_source, "look_minutes": look_min,
+            "dpc_source": dpc_source, "look_minutes": look_min, "dpi": dpi,
+            "directions": direction_table(m),
             "flicks": [asdict(f) for f in flicks[:2000]],
             "charts": {"gain_vs_amp": {"amp": [round(f.req_deg, 2) for f in flicks],
                                        "gain": [round(f.gain, 3) for f in flicks]}}}
+
+
+def cm_per_360(deg_per_count: float, dpi: int) -> float | None:
+    if not deg_per_count or dpi <= 0:
+        return None
+    return 360.0 / deg_per_count / dpi * 2.54
+
+
+def physical(flicks: list[Flick], deg_per_count: float, dpi: int) -> dict[str, float | None]:
+    """Per-direction gain, cut-short share and reach on the pad (cm)."""
+    cm_per_deg = (2.54 / deg_per_count / dpi) if deg_per_count and dpi > 0 else None
+    out: dict[str, float | None] = {}
+    travel = [f.amp_deg * cm_per_deg for f in flicks] if cm_per_deg else []
+    out["flick_travel_cm"] = _median(travel)
+    for d in DIRECTIONS:
+        fs = [f for f in flicks if f.direction == d]
+        enough = len(fs) >= MIN_DIR_FLICKS
+        out[f"n_{d}"] = float(len(fs))
+        out[f"gain_{d}"] = _median([f.gain for f in fs]) if enough else None
+        out[f"cut_short_{d}_pct"] = 100 * sum(f.cut_short for f in fs) / len(fs) if enough \
+            else None
+        large = [f.gain for f in fs if f.req_deg >= LARGE_DEG]
+        small = [f.gain for f in fs if f.req_deg < LARGE_DEG]
+        out[f"gain_large_{d}"] = _median(large) if len(large) >= MIN_DIR_FLICKS else None
+        out[f"gain_small_{d}"] = _median(small) if len(small) >= MIN_DIR_FLICKS else None
+        out[f"reach_{d}_cm"] = (float(np.percentile([f.amp_deg * cm_per_deg for f in fs], 95))
+                                if enough and cm_per_deg else None)
+    return out
+
+
+def direction_table(m: dict) -> list[dict]:
+    return [{"direction": d, "flicks": int(m.get(f"n_{d}") or 0), "gain": m.get(f"gain_{d}"),
+             "gain_large": m.get(f"gain_large_{d}"), "cut_short_pct": m.get(f"cut_short_{d}_pct"),
+             "reach_cm": m.get(f"reach_{d}_cm")} for d in DIRECTIONS]
+
+
+def cut_short_findings(m: dict) -> list[dict]:
+    """Directions where flicks are physically cut short. Shared with the Performance page."""
+    out = []
+    for a, b in (("right", "left"), ("left", "right"), ("up", "down"), ("down", "up")):
+        ca, cb = m.get(f"cut_short_{a}_pct"), m.get(f"cut_short_{b}_pct")
+        if ca is not None and cb is not None and ca - cb >= SIDE_GAP_PCT:
+            out.append({"direction": a, "kind": "lopsided", "pct": ca, "other_pct": cb})
+            continue
+        gl, gs = m.get(f"gain_large_{a}"), m.get(f"gain_small_{a}")
+        if gl is not None and gs is not None and gs - gl >= REACH_DROP and gl < CUT_SHORT_GAIN:
+            out.append({"direction": a, "kind": "reach", "gain_large": gl, "gain_small": gs,
+                        "reach_cm": m.get(f"reach_{a}_cm")})
+    return out
 
 
 def recommend(m: dict, pad_width_cm: float) -> list[dict]:
@@ -268,8 +341,23 @@ def recommend(m: dict, pad_width_cm: float) -> list[dict]:
         recs.append({"kind": "sensitivity", "change_pct": -5.0, "confidence": "low",
                      "why": f"Shaky holds while firing ({j:.2f}° per 50 ms) plus many "
                             "corrections: about -5% sensitivity steadies them."})
+    for f in cut_short_findings(m):
+        d = f["direction"]
+        if f["kind"] == "lopsided":
+            why = (f"{f['pct']:.0f}% of your flicks to the {d} are cut short (stop early, then "
+                   f"you push on), against {f['other_pct']:.0f}% the other way. That's physical, "
+                   f"not sensitivity: check there is room for your arm and mouse on the {d}, "
+                   "the cable or pad edge isn't catching, and practise full-length flicks that "
+                   "way.")
+        else:
+            reach = f" (about {f['reach_cm']:.0f} cm on the pad)" if f.get("reach_cm") else ""
+            why = (f"Short flicks to the {d} land (gain {f['gain_small']:.2f}) but long ones "
+                   f"stop early (gain {f['gain_large']:.2f}){reach}: you run out of reach that "
+                   "way. Move the pad or keyboard to free that side, aim more from the "
+                   "shoulder, or raise sensitivity a little.")
+        recs.append({"kind": "physical", "direction": d, "why": why})
     lr = m.get("gain_lr_diff")
-    if lr is not None and abs(lr) > 0.08:
+    if lr is not None and abs(lr) > 0.08 and not any(r["kind"] == "physical" for r in recs):
         side = "right" if lr > 0 else "left"
         recs.append({"kind": "technique", "why":
                      f"Flicks to the {side} travel {abs(lr) * 100:.0f}% further than the "
@@ -280,6 +368,14 @@ def recommend(m: dict, pad_width_cm: float) -> list[dict]:
                      f"Big sweeps use {pr:.0f} cm of your {pad_width_cm:.0f} cm pad: you're "
                      "probably lifting mid-fight. Raise sensitivity a little or aim more "
                      "from the arm."})
+    if g and GAIN_OK[0] - 0.03 <= g <= GAIN_OK[1] + 0.03 and n >= 20 and \
+            not any(r["kind"] == "sensitivity" for r in recs) and \
+            ((m.get("clean_pct") or 100) < 50 or (m.get("corrections_per_flick") or 0) > 1.0):
+        recs.append({"kind": "training", "why":
+                     f"Your sensitivity looks right (median gain {g:.2f}) but only "
+                     f"{m.get('clean_pct') or 0:.0f}% of flicks land without a correction. "
+                     "That's polish, not settings: 10-15 minutes of Aim Lab before playing "
+                     "(Gridshot and Sixshot for flicks, Microshot for the final adjustment)."})
     if m.get("gain_first_5min") and m.get("flick_gain") and \
             abs(m["gain_first_5min"] - m["flick_gain"]) > 0.06:
         recs.append({"kind": "technique", "why": "Your first 5 minutes aim differently from "

@@ -1,4 +1,4 @@
-// Cloudflare Worker "deadlock-analyzer": the ReplayCoach website. Setup: docs/DEPLOY.md.
+// Cloudflare Worker "deadlock-analyzer": the one website (ReplayCoach matches + AimCoach aim). Setup: docs/DEPLOY.md.
 // Workers Builds settings: root directory "cloud/analyzer", deploy command "npx wrangler deploy".
 {
   "name": "deadlock-analyzer",
@@ -14,7 +14,6 @@
   },
   "vars": {
     "ANALYZER_URL": "https://deadlock-analyzer.kszostak1997.workers.dev/",
-    "AIM_URL": "https://deadlock-aim.kszostak1997.workers.dev/",
     "TOP_MATCHES_URL": "https://deadlock-builds.kszostak1997.workers.dev/"
   },
   // No database_id: Wrangler 4.45+ creates the database on the first deploy and links it.

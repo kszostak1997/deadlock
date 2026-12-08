@@ -51,28 +51,24 @@ export const STATUS = {
   metadata_only: "Quick report only", error: "Error",
 };
 
-// Each site (deadlock-analyzer = ReplayCoach, deadlock-aim = AimCoach) says who it is and
-// where its siblings live in /api/state.
-const NAV = {
-  analyzer: { brand: "ReplayCoach", links: [["matches", "/", "Matches"], ["trends", "/trends.html", "Trends"]] },
-  aim: { brand: "AimCoach", links: [["sessions", "/", "Sessions"]] },
-};
+// One site: matches and reports, the Performance page, and the aim sessions.
+const NAV = [["matches", "/", "Matches"], ["performance", "/performance.html", "Performance"],
+             ["aim", "/aim.html", "Aim sessions"]];
 
 export async function header(active) {
   const el = document.querySelector("header");
   let st = null, err = "";
   try { st = await api("/api/state"); } catch (e) { err = e.message; }
-  const nav = NAV[st?.site] || NAV.analyzer;
   const links = st?.links || {};
-  const sib = [st?.site === "aim" ? ["ReplayCoach", links.analyzer] : ["AimCoach", links.aim],
-               ["Top Matches", links.top_matches]].filter(([, u]) => u);
+  const sib = [["Top Matches", links.top_matches]].filter(([, u]) => u);
   const a = st?.agent;
   const on = a && Date.now() / 1000 - a.last_seen < 180;
-  el.innerHTML = `<a class="brand" href="/" style="text-decoration:none"><strong>${nav.brand}</strong></a>
-    <nav>${nav.links.map(([k, href, label]) =>
+  el.innerHTML = `<a class="brand" href="/" style="text-decoration:none"><strong>Deadlock Coach</strong></a>
+    <nav>${NAV.map(([k, href, label]) =>
       `<a href="${href}" class="${k === active ? "on" : ""}">${label}</a>`).join("")}</nav>
     <span class="status">${err ? "API error: " + esc(err) : `<span class="dot ${on ? "on" : ""}"></span>PC ${on ? "online" : "offline"}` +
-      (a ? ` · seen ${ago(a.last_seen)}` : "") + (st.queued ? ` · ${st.queued} match(es) waiting` : "")}</span>
+      (a ? ` · seen ${ago(a.last_seen)}` : "") + (a && a.recording ? " · recording aim" : "") +
+      (st.queued ? ` · ${st.queued} match(es) waiting` : "")}</span>
     ${sib.map(([label, u]) => `<a class="sibling" href="${esc(u)}">${label} ↗</a>`).join("")}`;
   return st;
 }
@@ -80,3 +76,26 @@ export async function header(active) {
 export const PLOT_LAYOUT = (title, extra) => Object.assign({ title, paper_bgcolor: "#1c1f25",
   plot_bgcolor: "#1c1f25", font: { color: "#e6e6e6" }, margin: { t: 40, r: 20, b: 40, l: 50 } }, extra || {});
 export const PLOT_CFG = { displayModeBar: false, responsive: true };
+
+// Aim pieces shared by the aim report and the match report.
+const KIND = { sensitivity: "Sensitivity", technique: "Technique", setup: "Setup",
+               physical: "Physical", training: "Training" };
+export function aimRecs(recs) {
+  if (!recs || !recs.length) return `<p class="muted">Nothing to change from this session.</p>`;
+  return `<ul>${recs.map((r) => `<li><strong>${esc(KIND[r.kind] || r.kind)}${r.change_pct != null
+    ? ` ${r.change_pct > 0 ? "+" : ""}${r.change_pct}%` : ""}</strong>
+    ${r.confidence ? `<span class="muted">(${esc(r.confidence)} confidence)</span>` : ""}: ${esc(r.why)}</li>`).join("")}</ul>`;
+}
+
+export function aimDirections(dirs) {
+  if (!dirs || !dirs.some((d) => d.flicks)) return "";
+  const f = (v, d = 2) => v == null ? "–" : Number(v).toFixed(d);
+  return `<table><thead><tr><th>Direction</th><th>Flicks</th><th>Gain</th><th>Long-flick gain</th>
+    <th>Cut short</th><th>Reach (p95)</th></tr></thead><tbody>${dirs.map((d) => `<tr>
+    <td>${esc(d.direction)}</td><td>${d.flicks}</td><td>${f(d.gain)}</td><td>${f(d.gain_large)}</td>
+    <td class="${d.cut_short_pct > 25 ? "loss" : ""}">${d.cut_short_pct == null ? "–" : Math.round(d.cut_short_pct) + "%"}</td>
+    <td>${d.reach_cm == null ? "–" : f(d.reach_cm, 1) + " cm"}</td></tr>`).join("")}</tbody></table>
+    <p class="muted">Gain 1.00 = the flick landed where you stopped; below 1 = stopped short. "Cut short"
+    = stopped early and pushed on the same way. One side much worse than the other is usually
+    physical (arm room, pad edge, grip), not sensitivity.</p>`;
+}

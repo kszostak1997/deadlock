@@ -1,4 +1,5 @@
-// D1 schemas (one database per Worker). Created on first use, so there is no migration step.
+// D1 schema of the deadlock-analyzer Worker (replays and aim). Created on first use, so there is
+// no migration step.
 export const ANALYZER_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS players (
      account_id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
@@ -21,13 +22,10 @@ export const ANALYZER_SCHEMA = [
      match_id INTEGER PRIMARY KEY, status TEXT NOT NULL, size INTEGER, attempts INTEGER NOT NULL DEFAULT 0,
      error TEXT, next_try_at REAL, stored_at REAL, taken_at REAL)`,
   `CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at REAL)`,
-];
-
-export const AIM_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS aim_sessions (
      id TEXT PRIMARY KEY, started_at REAL, ended_at REAL, status TEXT, n_events INTEGER,
      summary TEXT, report TEXT, updated_at REAL)`,
-  `CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at REAL)`,
+  `CREATE INDEX IF NOT EXISTS aim_sessions_by_time ON aim_sessions(started_at)`,
 ];
 
 let ready = null;

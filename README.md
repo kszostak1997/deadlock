@@ -1,13 +1,14 @@
 # Deadlock
 
-Three Deadlock tools in one repo. For now each one is its own separate site; they will be
-combined into one website later.
+Deadlock tools in one repo: one website (deadlock-analyzer) for match reports, aim and
+Performance, a Windows desktop app that does the work on your PC, and Top Matches.
 
 | App | Folder | What it is | Run / deploy |
 | --- | --- | --- | --- |
 | **AimCoach** | `aimcoach/` | Aim and sensitivity coach from your mouse input plus replays | `uv run aimcoach` → http://127.0.0.1:8765 |
 | **ReplayCoach** | `replaycoach/` | Match replay analysis, benchmarked against Deadlock Night Shift pros | `uv run replaycoach` → http://127.0.0.1:8766 |
-| **Website** | `cloud/` + `deadlockweb/agent.py` | Both coaches online: Workers `deadlock-analyzer` (ReplayCoach) and `deadlock-aim` (AimCoach) with D1, plus your PC as the worker (`uv run deadlock-agent`) | [docs/DEPLOY.md](docs/DEPLOY.md) |
+| **Website** | `cloud/` + `deadlockweb/agent.py` | Both coaches online in one Worker, `deadlock-analyzer` (matches, Performance, aim sessions), with your PC as the worker | [docs/DEPLOY.md](docs/DEPLOY.md) |
+| **Desktop app** | `deadlockweb/desktop.py` | Windows app: connect to the site, aim tracking (DPI + sensitivity), pick matches to download | [DeadlockCoach.exe](https://github.com/kszostak1997/deadlock/releases/tag/desktop-latest), or `uv run deadlock-desktop` |
 | **Top Matches** | `top-matches/` | Static site: each hero's best ranked games and the best heroes per stat | Cloudflare Pages, see [top-matches/README.md](top-matches/README.md) |
 
 AimCoach and ReplayCoach share one Python project (`pyproject.toml`, `uv sync`) and the
@@ -27,7 +28,9 @@ uv run replaycoach         # job worker + dashboard on http://127.0.0.1:8766
    report from match data first, then the full replay analysis once Valve publishes the replay.
 3. **Matches** → **Report**: pro score per category, the three biggest gaps to the pros, and
    every metric (economy, soul denies, items and actives, abilities, movement techs, combat)
-   with the pro median and your percentile. **Trends** shows a metric across your games.
+   with the pro median and your percentile. On the website, **Performance** compares your recent
+   games and aim sessions with the ones before (Aiming skill and In-game performance), with
+   feedback and suggestions.
 4. **Pro benchmark**: the Night Shift roster (from Liquipedia). Add each pro's SteamID3 once;
    their league games and recent public games are analysed with the same code.
 

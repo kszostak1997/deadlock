@@ -1,3 +1,5 @@
+> Update 2026-12-08: AimCoach moved into `deadlock-analyzer`; the `deadlock-aim` Worker is retired (docs/DEPLOY.md).
+
 # Web version plan: ReplayCoach and AimCoach
 
 Status: **decided 2026-12-07: Cloudflare + your PC** (section 0). Built: `cloud/` (Workers

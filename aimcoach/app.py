@@ -56,6 +56,10 @@ class SessionManager:
         self.session_id: str | None = None
         self._lock = threading.Lock()
 
+    @property
+    def recording(self) -> bool:
+        return self.recorder is not None
+
     def on_start(self, exe: str) -> None:
         with self._lock:
             if self.recorder:
@@ -79,8 +83,12 @@ class SessionManager:
             return
         stats = rec.stop()
         self.db.finish_session(sid, rec.ended_wall or time.time(), stats.n_events)
-        self.db.enqueue("fetch_session", {"session_id": sid},
-                        delay_s=self.settings().fetch_delay_s, dedupe_key=f"fetch_session:{sid}")
+        if self.settings().match_replays:
+            self.db.enqueue("fetch_session", {"session_id": sid},
+                            delay_s=self.settings().fetch_delay_s,
+                            dedupe_key=f"fetch_session:{sid}")
+        else:
+            self.db.set_session_status(sid, "done")
         self.db.enqueue("motor_session", {"session_id": sid}, dedupe_key=f"motor:{sid}")
         log.info("session %s finished: %d events, %d dropped", sid, stats.n_events,
                  stats.dropped)

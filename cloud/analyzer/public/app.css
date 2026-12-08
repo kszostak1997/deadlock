@@ -60,3 +60,8 @@ form.add input { margin:0; }
 .tool { display:block; padding:18px 20px; border:1px solid var(--line); border-radius:10px; text-decoration:none; color:inherit; background:var(--panel); }
 .tool strong { font-size:17px; color:var(--accent); }
 .tool p { margin:6px 0 0; color:var(--muted); }
+/* Performance page. */
+.verdict { font-size:15px; margin:8px 0 4px; }
+.split { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+details { margin:16px 0; } summary { cursor:pointer; color:var(--accent); }
+h3 { margin-top:20px; }

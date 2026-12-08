@@ -1,4 +1,4 @@
-import { api, catalog, esc, fmtDur, fmtMetric, fmtTime, header, hero, PLOT_CFG, PLOT_LAYOUT, qs, STATUS } from "./app.js";
+import { aimDirections, aimRecs, api, catalog, esc, fmtDur, fmtMetric, fmtTime, header, hero, PLOT_CFG, PLOT_LAYOUT, qs, STATUS } from "./app.js";
 
 const main = document.getElementById("main");
 header("matches");
@@ -15,8 +15,20 @@ let html = `<p><a href="/">← Matches</a></p>
   <span class="pill ${esc(m.status)}">${esc(STATUS[m.status] || m.status || "")}</span>
   ${rep ? ` · ${rep.tier === "replay" ? "full replay analysis" : "quick report from match data"}` : ""}</p>`;
 
+const aim = data.aim;
+const aimHtml = aim && aim.metrics ? `<section id="aim"><h2>Aim in this match</h2>
+  <p class="muted">From the aim session recorded while you played
+  (<a href="/aim-report.html?s=${encodeURIComponent(aim.id)}">full aim report</a>).</p>
+  <div class="cards">${[["Flick gain", aim.metrics.flick_gain, 2], ["Clean flicks", aim.metrics.clean_pct, 0, "%"],
+    ["Corrections / flick", aim.metrics.corrections_per_flick, 2], ["Hold jitter", aim.metrics.hold_jitter_deg, 2, "°"],
+    ["cm per 360°", aim.metrics.cm_per_360, 1]].map(([l, v, d, u]) => `<div class="card"><div class="lbl">${l}</div>
+    <div class="big">${v == null ? "–" : Number(v).toFixed(d) + (u || "")}</div></div>`).join("")}</div>
+  ${aimRecs(aim.recommendations)}${aimDirections(aim.directions)}</section>`
+  : `<section id="aim"><h2>Aim in this match</h2><p class="muted">No aim session covers this match. Turn on aim
+  tracking in the desktop app before you play.</p></section>`;
+
 if (!rep) {
-  html += `<p class="muted">No report yet. It appears once your PC has analysed the match.</p>`;
+  html += `<p class="muted">No report yet. It appears once your PC has analysed the match.</p>` + aimHtml;
 } else {
   const cmp = rep.compare || {};
   html += `<div class="cards"><div class="card"><div class="lbl">Pro score</div>
@@ -45,6 +57,7 @@ if (!rep) {
       ${p.tip && p.kind === "bad" ? `<div class="tip">${esc(p.tip)}</div>` : ""}</td></tr>`).join("")}</table>`
       : `<p class="muted">No flagged moments in this match.</p>`}</section>`;
   }
+  html += aimHtml;
   for (const [k, label] of Object.entries(CATS)) {
     const rows = (cat.replay_metrics || []).filter((x) => x.category === k && x.id in rep.metrics
       && !(x.id.startsWith("play_") && !rep.metrics[x.id]));

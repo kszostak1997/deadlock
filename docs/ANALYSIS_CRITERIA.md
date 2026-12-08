@@ -360,3 +360,35 @@ predictive-tracking tip; flick bias b ≠ 0 with gain ≈ 1 → crosshair-placem
 - Context sampling actually marks mouse-look time (cursor hidden/clipped) in Deadlock.
 - Thresholds (40°/s movement, 150°/s flick) against real flicks: check the gain-vs-size chart
   in the Aim report and adjust if many flicks are missed or split.
+
+## AimCoach: physical movement by direction (added 2026-12-08)
+
+With the mouse DPI and in-game sensitivity (desktop app, Aim tracking tab) every flick is also
+measured on the pad. Flicks are grouped by the dominant direction of where the aim came to
+rest (right, left, up, down).
+
+| Metric | Definition |
+| --- | --- |
+| `cm_per_360` | 360 / (yaw × sensitivity) / DPI × 2.54 |
+| `flick_travel_cm` | median length of the primary movement on the pad |
+| `gain_<dir>` | median flick gain for that direction (≥ 5 flicks) |
+| `cut_short_<dir>_pct` | share of flicks that undershoot (gain < 0.9) and are followed by a push the same way |
+| `gain_large_<dir>` / `gain_small_<dir>` | gain of flicks over / under 25° that way |
+| `reach_<dir>_cm` | 95th percentile of primary length on the pad that way |
+
+Findings (`motor.cut_short_findings`): **lopsided** when one side is cut short ≥ 15 points more
+often than the opposite side; **reach** when long flicks one way have gain < 0.9 and ≥ 0.08 below
+the short ones. Both point to a physical limit (arm room, pad edge, cable, grip), so the
+Performance page suppresses the "raise sensitivity" suggestion when the undershoot comes from
+one side only. Training suggestion (Aim Lab) when gain is within 0.95-1.05 but under 55% of
+flicks land without a correction or there is more than one correction per flick.
+
+## Performance page (deadlockweb/performance.py)
+
+Recent = last 5 sessions / analysed games, previous = the 5 before; each stat is the median.
+Aim stats are "improved" / "declined" beyond a per-stat noise band (flick gain by distance from
+1.00). In-game stats compare median pro percentiles when the benchmark exists (8-point band),
+else raw medians (8% band). Verdict: progressing / regressing when improvements outnumber
+declines by 2 or more, else steady. Sensitivity change suggestion: median gain outside
+0.97-1.03 in at least 60% of recent sessions and ≥ 60 flicks, change = −0.5·ln(gain), capped
+at ±8%.

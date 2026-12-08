@@ -1,4 +1,4 @@
-"""PC agent for the Cloudflare sites (cloud/): deadlock-analyzer and deadlock-aim.
+"""PC agent for the Cloudflare site (cloud/): deadlock-analyzer (replays and aim in one site).
 
 The website, database and replay archive live on Cloudflare; the heavy work runs here.
 Every ``interval`` seconds the agent:
@@ -7,13 +7,12 @@ Every ``interval`` seconds the agent:
    cron found while the PC was off, and replays it already copied into R2;
 2. mirrors that into the local ReplayCoach database (the normal job worker does the rest);
 3. downloads archived replays from R2 into the demos folder, so the download job finds them;
-4. pushes back match rows, reports, trends, aim sessions and the metric catalog.
+4. pushes back match rows, reports, trends and performance, aim sessions and the catalog.
 
 While Deadlock is running, jobs and replay downloads pause so the game isn't affected, and the
-agent runs at low CPU priority. ``deadlock-agent setup TOKEN`` saves the connection to both
-sites (deadlock-analyzer for ReplayCoach, deadlock-aim for AimCoach); ``deadlock-agent`` runs
-it. Run it instead of ``replaycoach run`` (both would drain the same
-queue).
+agent runs at low CPU priority. ``deadlock-agent setup TOKEN`` saves the connection;
+``deadlock-agent`` runs it. Run it instead of ``replaycoach run`` (both would drain the same
+queue). The Windows desktop app (deadlockweb/desktop.py) runs the same agent.
 """
 
 from __future__ import annotations
@@ -41,7 +40,7 @@ from replaycoach.paths import Paths as ReplayPaths
 
 log = logging.getLogger("deadlock-agent")
 
-VERSION = "0.1"
+VERSION = "0.2"
 TRENDS_GAMES = 30
 DONE = ("analyzed", "parsed", "downloaded", "metadata_only")
 
@@ -70,10 +69,8 @@ def lower_priority() -> None:
 
 class CloudAgent:
     def __init__(self, url: str, token: str, replay: ReplayPaths, aim: AimPaths | None = None,
-                 client: httpx.Client | None = None, is_playing=game_running,
-                 aim_url: str | None = None):
+                 client: httpx.Client | None = None, is_playing=game_running):
         self.url = url.rstrip("/")
-        self.aim_url = aim_url.rstrip("/") if aim_url else None
         self.replay = replay
         self.aim = aim
         self.db = ReplayDb(replay.db)
@@ -83,6 +80,7 @@ class CloudAgent:
         self.client = client or httpx.Client(timeout=300, follow_redirects=True)
         self.client.headers.update(self.headers)
         self.is_playing = is_playing
+        self.extra_heartbeat = None   # () -> dict merged into the heartbeat (desktop app)
         self.state_path = replay.home / "cloud_state.json"
         self.state = self._load_state()
 
@@ -95,7 +93,7 @@ class CloudAgent:
         for k in ("matches", "reports", "aim", "trends"):
             s.setdefault(k, {})
         s.setdefault("catalog", "")
-        s.setdefault("catalog_aim", "")
+        s.setdefault("aim_perf", "")
         return s
 
     def _save_state(self) -> None:
@@ -109,8 +107,8 @@ class CloudAgent:
         r.raise_for_status()
         return r.json()
 
-    def _post(self, path: str, body: dict, base: str | None = None) -> Any:
-        r = self.client.post((base or self.url) + path, headers=self.headers, json=body)
+    def _post(self, path: str, body: dict) -> Any:
+        r = self.client.post(self.url + path, headers=self.headers, json=body)
         r.raise_for_status()
         return r.json()
 
@@ -223,7 +221,7 @@ class CloudAgent:
                             changed_players.add(acct)
         for acct in changed_players:
             out["trends"].append({"account_id": acct, "body": self.trends(acct)})
-        out["aim_sessions"] = self.aim_sessions() if self.aim_url else []
+        out["aim_sessions"] = self.aim_sessions()
         return out
 
     def trends(self, acct: int) -> dict:
@@ -241,8 +239,36 @@ class CloudAgent:
             bench = sorted(self.db.bench_values(mid))
             if bench:
                 pro_median[mid] = bench[len(bench) // 2]
+        from .performance import game_performance
+
         return {"focus": focus_areas(self.db, acct, min_start_time=since), "series": series,
-                "pro_median": pro_median}
+                "pro_median": pro_median,
+                "performance": game_performance(self.db, acct, min_start_time=since)}
+
+    def aim_performance(self) -> tuple[str, dict] | None:
+        """Aiming-skill half of the Performance page, from every local aim session."""
+        from aimcoach.config import Settings as AimSettings
+
+        from .performance import aim_performance
+
+        if self.aim_db is None or self.aim is None:
+            return None
+        s = AimSettings.load(self.aim.settings)
+        sessions = []
+        for row in self.aim_db.list_sessions(limit=500):
+            mp = Path(row["path"]) / "motor.json"
+            if not mp.exists():
+                continue
+            try:
+                rep = json.loads(mp.read_text("utf-8"))
+            except (OSError, ValueError):
+                continue
+            sessions.append({"id": row["id"], "started_at": row["started_at"],
+                             "report": {"metrics": rep.get("metrics", {})}})
+        body = aim_performance(sessions, dpi=s.dpi, sensitivity=s.deadlock_sensitivity,
+                               yaw=s.deadlock_yaw)
+        stamp = hashlib.sha1(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
+        return stamp, body
 
     def aim_sessions(self) -> list:
         if self.aim_db is None:
@@ -290,12 +316,17 @@ class CloudAgent:
         for j in self.db.list_jobs(500):
             jobs[j["status"]] = jobs.get(j["status"], 0) + 1
         body: dict[str, Any] = {
-            "heartbeat": {"version": VERSION, "playing": playing, "jobs": jobs},
+            "heartbeat": {"version": VERSION, "playing": playing, "jobs": jobs,
+                          **(self.extra_heartbeat() if self.extra_heartbeat else {})},
             "done_commands": done, "demos_taken": taken,
             "matches": [row for _, _, row in c["matches"]],
             "reports": [rep for _, _, rep in c["reports"]],
             "trends": c["trends"],
+            "aim_sessions": [s for _, _, s in c["aim_sessions"]],
         }
+        perf = self.aim_performance()
+        if perf and perf[0] != self.state["aim_perf"]:
+            body["aim_performance"] = perf[1]
         cat = self.catalog()
         if cat["version"] != self.state["catalog"]:
             body["catalog"] = cat
@@ -304,13 +335,6 @@ class CloudAgent:
         self._post("/api/agent/push", body)
         for i in range(0, len(reports), 5):
             self._post("/api/agent/push", {"reports": reports[i:i + 5]})
-        aim_body: dict[str, Any] = {}
-        if self.aim_url:
-            aim_body = {"heartbeat": body["heartbeat"],
-                        "aim_sessions": [s for _, _, s in c["aim_sessions"]]}
-            if cat["version"] != self.state["catalog_aim"]:
-                aim_body["catalog"] = cat
-            self._post("/api/agent/push", aim_body, base=self.aim_url)
         for key, stamp, _ in c["matches"]:
             self.state["matches"][key] = stamp
         for key, mtime, _ in c["reports"]:
@@ -319,11 +343,38 @@ class CloudAgent:
             self.state["aim"][sid] = stamp
         if "catalog" in body:
             self.state["catalog"] = cat["version"]
-        if "catalog" in aim_body:
-            self.state["catalog_aim"] = cat["version"]
+        if "aim_performance" in body:
+            self.state["aim_perf"] = perf[0]
         self._save_state()
         return {"commands": len(done), "demos": len(taken), "matches": len(c["matches"]),
                 "reports": len(reports), "aim": len(c["aim_sessions"]), "playing": playing}
+
+
+def sync_loop(agent: CloudAgent, stop: threading.Event, interval: float = 30.0, *,
+              once: bool = False, on_status=None) -> None:
+    """Sync every ``interval`` s until ``stop`` is set. ``on_status(ok, text)`` reports each
+    round (the desktop app shows it)."""
+    while not stop.is_set():
+        try:
+            res = agent.sync_once()
+            log.info("synced: %s", res)
+            ok, text = True, "synced"
+        except httpx.HTTPStatusError as e:
+            code = e.response.status_code
+            ok, text = False, f"site answered {code}" + (" (wrong agent token?)"
+                                                        if code == 401 else "")
+            log.error(text)
+        except httpx.HTTPError as e:
+            ok, text = False, f"site unreachable: {e}"
+            log.warning(text)
+        except Exception as e:  # keep the loop alive; the log has the details
+            ok, text = False, f"sync failed: {e}"
+            log.exception("sync failed")
+        if on_status:
+            on_status(ok, text)
+        if once:
+            break
+        stop.wait(interval)
 
 
 # ---- CLI ---------------------------------------------------------------------------------------
@@ -332,19 +383,23 @@ def _config_path(paths: ReplayPaths) -> Path:
 
 
 ANALYZER_URL = "https://deadlock-analyzer.kszostak1997.workers.dev"
-AIM_URL = "https://deadlock-aim.kszostak1997.workers.dev"
 
 
 def load_config(paths: ReplayPaths) -> dict:
-    """{"url", "aim_url", "token"} from agent.json, overridden by DEADLOCK_ANALYZER_URL,
-    DEADLOCK_AIM_URL and DEADLOCK_AGENT_TOKEN."""
+    """{"url", "token"} from agent.json, overridden by DEADLOCK_ANALYZER_URL and
+    DEADLOCK_AGENT_TOKEN."""
     try:
         cfg = json.loads(_config_path(paths).read_text("utf-8"))
     except (OSError, ValueError):
         cfg = {}
-    env = {"url": "DEADLOCK_ANALYZER_URL", "aim_url": "DEADLOCK_AIM_URL",
-           "token": "DEADLOCK_AGENT_TOKEN"}
-    return {k: os.environ.get(v) or cfg.get(k, "") for k, v in env.items()}
+    env = {"url": "DEADLOCK_ANALYZER_URL", "token": "DEADLOCK_AGENT_TOKEN"}
+    out = {k: os.environ.get(v) or cfg.get(k, "") for k, v in env.items()}
+    out["url"] = out["url"] or ANALYZER_URL
+    return out
+
+
+def save_config(paths: ReplayPaths, url: str, token: str) -> None:
+    _config_path(paths).write_text(json.dumps({"url": url, "token": token}), "utf-8")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -358,10 +413,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--once", action="store_true", help="sync once and exit")
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd")
-    s = sub.add_parser("setup", help="save the agent token and the two site URLs")
-    s.add_argument("token", help="the AGENT_TOKEN secret set on both Workers")
+    s = sub.add_parser("setup", help="save the agent token and the site URL")
+    s.add_argument("token", help="the AGENT_TOKEN secret set on the Worker")
     s.add_argument("--analyzer-url", default=ANALYZER_URL)
-    s.add_argument("--aim-url", default=AIM_URL, help='"" to skip AimCoach')
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -369,8 +423,7 @@ def main(argv: list[str] | None = None) -> None:
     aim = AimPaths(Path(args.aim_home)) if args.aim_home else AimPaths.default()
 
     if args.cmd == "setup":
-        cfg = {"url": args.analyzer_url, "aim_url": args.aim_url, "token": args.token}
-        _config_path(replay).write_text(json.dumps(cfg), "utf-8")
+        save_config(replay, args.analyzer_url, args.token)
         print(f"saved to {_config_path(replay)}; now run: deadlock-agent")
         return
     cfg = load_config(replay)
@@ -378,7 +431,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit("not set up: run `deadlock-agent setup AGENT_TOKEN`")
 
     lower_priority()
-    agent = CloudAgent(cfg["url"], cfg["token"], replay, aim, aim_url=cfg["aim_url"] or None)
+    agent = CloudAgent(cfg["url"], cfg["token"], replay, aim)
     worker = None
     if not args.no_worker and not args.once:
         from replaycoach.jobs import Pipeline, Worker
@@ -389,19 +442,7 @@ def main(argv: list[str] | None = None) -> None:
         worker.start()
     stop = threading.Event()
     try:
-        while not stop.is_set():
-            try:
-                res = agent.sync_once()
-                log.info("synced: %s", res)
-            except httpx.HTTPStatusError as e:
-                code = e.response.status_code
-                log.error("site answered %s%s", code,
-                          " (wrong agent token?)" if code == 401 else "")
-            except httpx.HTTPError as e:
-                log.warning("site unreachable: %s", e)
-            if args.once:
-                break
-            stop.wait(args.interval)
+        sync_loop(agent, stop, args.interval, once=args.once)
     except KeyboardInterrupt:
         pass
     finally:

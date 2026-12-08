@@ -75,3 +75,34 @@ def test_motor_job_and_page(tmp_path):
     assert page.status_code == 200
     assert "Flick gain (median)" in page.text and "from Settings" in page.text
     assert "Sensitivity" in page.text   # the undershoot recommendation
+
+
+def test_directions_and_cm_per_360():
+    m = motor.analyze(flicks_stream(1.0), DPC, dpi=800)["metrics"]
+    assert m["cm_per_360"] == pytest.approx(360 / DPC / 800 * 2.54)
+    assert m["gain_right"] == pytest.approx(1.0, abs=0.03)
+    assert m["gain_left"] == pytest.approx(1.0, abs=0.03)
+    assert m["cut_short_right_pct"] == 0 and m["reach_right_cm"] > 0
+
+
+def test_flicks_cut_short_to_one_side():
+    rep = motor.analyze(flicks_stream(1.0, n=120, right_gain=0.8), DPC, dpi=800)
+    m = rep["metrics"]
+    assert m["cut_short_right_pct"] > 80 and m["cut_short_left_pct"] < 10
+    phys = [r for r in rep["recommendations"] if r["kind"] == "physical"]
+    assert phys and phys[0]["direction"] == "right"
+    assert {d["direction"] for d in rep["directions"]} == {"right", "left", "up", "down"}
+
+
+def test_long_flicks_run_out_of_reach():
+    m = motor.analyze(flicks_stream(1.0, n=160, long_right_gain=0.8), DPC, dpi=800)["metrics"]
+    found = motor.cut_short_findings(m)
+    assert found and found[0]["direction"] == "right"
+
+
+def test_polish_advice_when_sensitivity_is_fine():
+    m = {"flicks": 100, "flick_gain": 1.0, "flick_gain_lo": 0.98, "flick_gain_hi": 1.02,
+         "clean_pct": 30, "corrections_per_flick": 1.4}
+    recs = motor.recommend(m, 45)
+    assert any(r["kind"] == "training" and "Aim Lab" in r["why"] for r in recs)
+    assert not any(r["kind"] == "sensitivity" for r in recs)

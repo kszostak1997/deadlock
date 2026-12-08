@@ -14,9 +14,12 @@ def _min_jerk(n: int) -> np.ndarray:
 
 
 def flicks_stream(gain: float, n: int = 80, seed: int = 0, *, jitter_counts: float = 0.0,
-                  fire: bool = False) -> pl.DataFrame:
+                  fire: bool = False, right_gain: float | None = None,
+                  long_right_gain: float | None = None) -> pl.DataFrame:
     """``n`` flicks, each: 400 ms rest, primary = gain x target over 120 ms, 60 ms pause, one
-    correction to the target over 40 ms. Targets 12-40 deg, mostly horizontal."""
+    correction to the target over 40 ms. Targets 12-40 deg, mostly horizontal.
+    ``right_gain`` overrides the gain of flicks to the right; ``long_right_gain`` only of
+    right flicks over 25 deg (a reach limit)."""
     rng = np.random.default_rng(seed)
     pos = [np.zeros(2)]
     held: list[bool] = []
@@ -32,7 +35,12 @@ def flicks_stream(gain: float, n: int = 80, seed: int = 0, *, jitter_counts: flo
         ang = rng.normal(0, 0.25) + (0 if rng.random() < 0.5 else np.pi)
         target = amp * np.array([np.cos(ang), np.sin(ang)])
         start = pos[-1].copy()
-        for seg_from, seg_to, ms in ((0, gain, 120), (None, None, 60), (gain, 1.0, 40)):
+        g = gain
+        if target[0] > 0 and right_gain is not None:
+            g = right_gain
+        if target[0] > 0 and long_right_gain is not None and amp > 25:
+            g = long_right_gain
+        for seg_from, seg_to, ms in ((0, g, 120), (None, None, 60), (g, 1.0, 40)):
             if seg_from is None:
                 pos += [pos[-1].copy() for _ in range(ms)]
                 held += [False] * ms

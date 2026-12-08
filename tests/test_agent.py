@@ -15,7 +15,6 @@ DEMO = bz2.compress(b"PBDEMS2\x00" + b"\x00" * 64)
 class FakeWorker:
     def __init__(self):
         self.pushes = []
-        self.aim_pushes = []
         self.pull = {
             "players": [{"account_id": 106086685, "name": "Kamil", "active": 1, "added_at": 1.0}],
             "commands": [{"id": 7, "kind": "poll_players", "payload": {}}],
@@ -31,9 +30,6 @@ class FakeWorker:
         if req.url.path == "/api/agent/demo":
             return httpx.Response(200, content=DEMO)
         if req.url.path == "/api/agent/push":
-            if req.url.host == "aim":
-                self.aim_pushes.append(json.loads(req.content))
-                return httpx.Response(200, json={"ok": True})
             self.pushes.append(json.loads(req.content))
             return httpx.Response(200, json={"ok": True})
         return httpx.Response(404)
@@ -43,8 +39,7 @@ def test_sync_round_trip(tmp_path):
     fake = FakeWorker()
     paths = Paths(tmp_path / "rc").ensure()
     agent = CloudAgent("http://site", "tok", paths, None, is_playing=lambda: False,
-                       client=httpx.Client(transport=httpx.MockTransport(fake)),
-                       aim_url="http://aim")
+                       client=httpx.Client(transport=httpx.MockTransport(fake)))
     res = agent.sync_once()
     db = Database(paths.db)
     # Player mirrored, queued match created locally, replay pulled from R2, command done.
@@ -57,9 +52,8 @@ def test_sync_round_trip(tmp_path):
     assert first["done_commands"] == [7] and first["demos_taken"] == [555]
     assert first["matches"][0]["status"] == "pending" and "catalog" in first
     assert res["demos"] == 1
-    # The aim site gets its own heartbeat and catalog; aim sessions never go to the analyzer.
-    assert "catalog" in fake.aim_pushes[0] and "heartbeat" in fake.aim_pushes[0]
-    assert "aim_sessions" not in first
+    # One site: aim sessions go to the same push (none recorded here).
+    assert first["aim_sessions"] == []
     # Second round: nothing changed, so nothing is re-sent.
     fake.pull = {"players": fake.pull["players"], "commands": [], "queued": [], "demos": []}
     agent.sync_once()
@@ -90,3 +84,35 @@ def test_worker_pauses_while_playing(tmp_path):
     time.sleep(0.3)
     w.stop()
     assert w.paused and db.list_jobs(10)[0]["status"] == "queued"
+
+
+def test_aim_sessions_and_performance_pushed_to_the_one_site(tmp_path):
+    from aimcoach.analysis import motor
+    from aimcoach.config import Settings as AimSettings
+    from aimcoach.db import Database as AimDb
+    from aimcoach.paths import Paths as AimPaths
+    from tests.aim_fakes import DPC, flicks_stream
+
+    aim = AimPaths(tmp_path / "aim").ensure()
+    AimSettings(dpi=800, deadlock_sensitivity=1.0).save(aim.settings)
+    adb = AimDb(aim.db)
+    for i, g in enumerate([1.12, 1.1, 1.11]):
+        sid = f"s{i}"
+        d = aim.session_dir(sid)
+        d.mkdir(parents=True, exist_ok=True)
+        adb.add_session(sid, 1000.0 + i, str(d), "deadlock.exe", "recorded")
+        adb.finish_session(sid, 2000.0 + i, 10)
+        (d / "motor.json").write_text(json.dumps(motor.analyze(flicks_stream(g, seed=i), DPC)))
+    fake = FakeWorker()
+    paths = Paths(tmp_path / "rc").ensure()
+    agent = CloudAgent("http://site", "tok", paths, aim, is_playing=lambda: False,
+                       client=httpx.Client(transport=httpx.MockTransport(fake)))
+    agent.sync_once()
+    first = fake.pushes[0]
+    assert len(first["aim_sessions"]) == 3
+    perf = first["aim_performance"]
+    assert perf["sessions"] == 3
+    assert any(s["kind"] == "sensitivity" and "lowering" in s["title"] for s in perf["suggestions"])
+    fake.pull = {"players": [], "commands": [], "queued": [], "demos": []}
+    agent.sync_once()
+    assert "aim_performance" not in fake.pushes[-1] and fake.pushes[-1]["aim_sessions"] == []

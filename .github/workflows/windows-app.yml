@@ -1,0 +1,80 @@
+# Builds the Deadlock Coach desktop app (DeadlockCoach.exe) on Windows, checks that it starts,
+# and publishes it as the "desktop-latest" release:
+# https://github.com/kszostak1997/deadlock/releases/tag/desktop-latest
+name: Windows desktop app
+
+on:
+  push:
+    branches: [main]
+    paths: ["aimcoach/**", "replaycoach/**", "deadlockweb/**", "packaging/**", "pyproject.toml",
+            "uv.lock", ".github/workflows/windows-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      UV_PYTHON_PREFERENCE: only-system
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      # python.org build: includes tkinter for the window.
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install
+        run: |
+          uv sync --python "${{ steps.py.outputs.python-path }}"
+          uv pip install pyinstaller
+
+      - name: Tests (app, aim analysis, performance)
+        run: uv run pytest -q tests/test_desktop.py tests/test_motor.py tests/test_performance.py tests/test_agent.py
+
+      - name: Build DeadlockCoach.exe
+        run: >
+          uv run pyinstaller packaging/desktop_main.py --noconfirm --onefile --windowed
+          --name DeadlockCoach
+          --collect-submodules aimcoach --collect-submodules replaycoach
+          --collect-submodules deadlockweb --collect-data replaycoach
+          --collect-all boon
+
+      - name: Check the exe starts
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\DeadlockCoach.exe -ArgumentList "--self-test", "$PWD\selftest.txt" -Wait -PassThru
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0 -or (Get-Content selftest.txt) -ne "ok") { exit 1 }
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $p = Start-Process dist\DeadlockCoach.exe -ArgumentList "--home", "$PWD\demo\rc", "--aim-home", "$PWD\demo\aim", "--screenshot", "$PWD\shots\tab" -Wait -PassThru
+          Get-ChildItem shots
+          if (-not (Test-Path shots\tab-1.png)) { Get-Content demo\rc\logs\desktop.log -ErrorAction SilentlyContinue; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeadlockCoach
+          path: |
+            dist/DeadlockCoach.exe
+            shots/*.png
+
+      - name: Publish release desktop-latest
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release delete desktop-latest --yes --cleanup-tag || true
+          gh release create desktop-latest dist/DeadlockCoach.exe \
+            --title "Deadlock Coach desktop app (latest)" --target "$GITHUB_SHA" \
+            --notes "Built from $GITHUB_SHA. Download DeadlockCoach.exe and run it. Windows SmartScreen may warn because the exe isn't signed: More info > Run anyway."

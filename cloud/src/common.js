@@ -1,4 +1,4 @@
-// Shared by both Workers: JSON responses, site password, agent token, request routing.
+// JSON responses, site password, agent token, request routing.
 export const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -31,11 +31,10 @@ export const parseJSON = (s) => (s == null ? null : JSON.parse(s));
 
 
 export function siteLinks(env) {
-  return { analyzer: env.ANALYZER_URL || null, aim: env.AIM_URL || null,
-           top_matches: env.TOP_MATCHES_URL || null };
+  return { analyzer: env.ANALYZER_URL || null, top_matches: env.TOP_MATCHES_URL || null };
 }
 
-// The fetch handler both Workers use: health, agent API (token), site API (password), pages.
+// The fetch handler: health, agent API (token), site API (password), pages.
 export function makeFetch({ ensure, siteApi, agentApi }) {
   return async function fetchHandler(req, env, ctx) {
     const url = new URL(req.url);

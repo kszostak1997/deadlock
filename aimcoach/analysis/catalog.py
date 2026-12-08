@@ -19,6 +19,7 @@ class AimMetric:
 GROUPS = {
     "flicks": "Flicks",
     "precision": "Precision and steadiness",
+    "physical": "Physical movement (by direction, on the pad)",
     "setup": "Setup and consistency",
 }
 
@@ -53,6 +54,23 @@ _M = [
               help="RMS view drift per 50 ms while holding fire and not flicking.",
               good="under 0.25°"),
     AimMetric("firing_s", "Time holding fire", "precision", "s", "{:.0f}"),
+    AimMetric("cm_per_360", "cm per 360°", "setup", "cm", "{:.1f}",
+              help="Mouse travel for a full turn, from your DPI and in-game sensitivity.",
+              good="most players: 25 to 60 cm"),
+    AimMetric("flick_travel_cm", "Flick length on the pad (median)", "physical", "cm",
+              "{:.1f}"),
+    *[m for d, lbl in (("right", "right"), ("left", "left"), ("up", "up"), ("down", "down"))
+      for m in (
+          AimMetric(f"gain_{d}", f"Flick gain, {lbl}", "physical", fmt="{:.2f}",
+                    good="0.97 to 1.03"),
+          AimMetric(f"cut_short_{d}_pct", f"Flicks cut short, {lbl}", "physical", "%", "{:.0f}",
+                    help="Undershoot (gain < 0.9) followed by a push the same way.",
+                    good="similar on both sides"),
+          AimMetric(f"gain_large_{d}", f"Long-flick gain (> 25°), {lbl}", "physical",
+                    fmt="{:.2f}"),
+          AimMetric(f"reach_{d}_cm", f"Longest flicks, {lbl} (p95)", "physical", "cm", "{:.1f}",
+                    help="How far the mouse travels on your biggest flicks that way."),
+      )],
     AimMetric("pad_range_p95_cm", "Mouse travel, big sweeps (p95)", "setup", "cm", "{:.1f}",
               help="Horizontal range covered in 3 s windows, 95th percentile.",
               good="under 80% of half your pad"),

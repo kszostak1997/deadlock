@@ -1,10 +1,28 @@
-// Worker "deadlock-analyzer" (ReplayCoach): pages (analyzer/public), a JSON API for them, the
-// agent API the PC uses to pull work and push results, and the cron that queues new matches
-// and (if the optional R2 binding exists) archives their replays. See analyzer/wrangler.jsonc and docs/DEPLOY.md.
+// Worker "deadlock-analyzer": the one site for ReplayCoach and AimCoach. Pages (analyzer/public),
+// a JSON API for them, the agent API the PC uses to pull work and push results (matches,
+// reports, performance, aim sessions), and the cron that queues new matches and (if the
+// optional R2 binding exists) archives their replays. See analyzer/wrangler.jsonc and docs/DEPLOY.md.
 import { bad, json, makeFetch, parseJSON, siteLinks } from "./common.js";
 import { ANALYZER_SCHEMA, ensureSchema, kvGet, kvPut, now } from "./db.js";
 import { archiveDemos, checkPlayers, demoKey } from "./ingest.js";
 import { parsePlayerInput } from "./steam.js";
+
+// The aim session recorded while this match was played: linked by match id once the PC synced
+// it to the replay, else by time (the match started while the session was recording).
+export async function aimForMatch(db, matchId, match) {
+  let row = await db.prepare("SELECT * FROM aim_sessions WHERE summary LIKE ? ORDER BY started_at DESC LIMIT 1")
+    .bind(`%"match_id":${Number(matchId)}%`).first();
+  if (!row && match && match.start_time) {
+    row = await db.prepare(
+      "SELECT * FROM aim_sessions WHERE started_at <= ? AND COALESCE(ended_at, started_at + 21600) >= ? " +
+      "ORDER BY started_at DESC LIMIT 1").bind(match.start_time + 300, match.start_time).first();
+  }
+  if (!row) return null;
+  const rep = parseJSON(row.report);
+  return { id: row.id, started_at: row.started_at, ended_at: row.ended_at,
+           metrics: rep ? rep.metrics : null, recommendations: rep ? rep.recommendations : [],
+           directions: rep ? rep.directions || null : null };
+}
 
 // ---- site API (what the pages read and the forms post) ----------------------------------------
 async function siteApi(req, env, url, ctx) {
@@ -36,11 +54,33 @@ async function siteApi(req, env, url, ctx) {
       db.prepare("SELECT * FROM matches WHERE match_id=? AND account_id=?").bind(m, a).first(),
       db.prepare("SELECT body FROM reports WHERE match_id=? AND account_id=?").bind(m, a).first(),
     ]);
-    return json({ match: row, report: rep ? parseJSON(rep.body) : null });
+    return json({ match: row, report: rep ? parseJSON(rep.body) : null,
+                  aim: await aimForMatch(db, m, row) });
   }
   if (req.method === "GET" && p === "/api/trends") {
     const row = await db.prepare("SELECT body FROM trends WHERE account_id=?").bind(Number(q.get("player"))).first();
     return json(row ? parseJSON(row.body) : null);
+  }
+  if (req.method === "GET" && p === "/api/performance") {
+    const [row, aim] = await Promise.all([
+      q.get("player") && Number(q.get("player"))
+        ? db.prepare("SELECT body, updated_at FROM trends WHERE account_id=?").bind(Number(q.get("player"))).first()
+        : db.prepare("SELECT body, updated_at FROM trends ORDER BY updated_at DESC LIMIT 1").first(),
+      kvGet(db, "aim_performance"),
+    ]);
+    const t = row ? parseJSON(row.body) : null;
+    return json({ game: t ? t.performance || null : null, series: t ? t.series || {} : {},
+                  pro_median: t ? t.pro_median || {} : {}, aim });
+  }
+  if (req.method === "GET" && p === "/api/aim/sessions") {
+    const { results } = await db.prepare(
+      "SELECT id, started_at, ended_at, status, n_events, summary, report IS NOT NULL AS has_report " +
+      "FROM aim_sessions ORDER BY started_at DESC LIMIT 200").all();
+    return json(results.map((r) => ({ ...r, summary: parseJSON(r.summary) })));
+  }
+  if (req.method === "GET" && p === "/api/aim/report") {
+    const row = await db.prepare("SELECT * FROM aim_sessions WHERE id=?").bind(q.get("s")).first();
+    return json(row ? { ...row, summary: parseJSON(row.summary), report: parseJSON(row.report) } : null);
   }
   if (req.method === "POST" && p === "/api/players") {
     const body = await req.json().catch(() => ({}));
@@ -120,6 +160,16 @@ async function agentApi(req, env, url) {
         "INSERT INTO reports(match_id, account_id, body, updated_at) VALUES(?,?,?,?) " +
         "ON CONFLICT(match_id, account_id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at")
         .bind(r.match_id, r.account_id, JSON.stringify(r.body), t));
+    }
+    if (b.aim_performance) stmts.push(kvPut(db, "aim_performance", b.aim_performance));
+    for (const s of b.aim_sessions || []) {
+      stmts.push(db.prepare(
+        "INSERT INTO aim_sessions(id, started_at, ended_at, status, n_events, summary, report, updated_at) " +
+        "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET started_at=excluded.started_at, " +
+        "ended_at=excluded.ended_at, status=excluded.status, n_events=excluded.n_events, " +
+        "summary=excluded.summary, report=COALESCE(excluded.report, report), updated_at=excluded.updated_at")
+        .bind(s.id, s.started_at ?? null, s.ended_at ?? null, s.status ?? null, s.n_events ?? null,
+              JSON.stringify(s.summary ?? null), s.report == null ? null : JSON.stringify(s.report), t));
     }
     for (const tr of b.trends || []) {
       stmts.push(db.prepare(

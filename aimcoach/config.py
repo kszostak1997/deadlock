@@ -27,6 +27,10 @@ class Settings:
     steam_account_id: int = 0  # SteamID3; 0 = read loginusers.vdf
     replay_folder: str = ""
     game_exes: list[str] = field(default_factory=lambda: list(DEFAULT_GAME_EXES))
+    # Download each match's replay to measure sensitivity exactly and line aim up with the
+    # game. Off: aim is analysed from the mouse alone with the DPI/sensitivity above (the
+    # desktop app's default, so replays aren't downloaded twice next to ReplayCoach).
+    match_replays: bool = True
     # Fetch timing.
     fetch_delay_s: int = 300  # replays are not available right away
     demo_retention_days: int = 7
