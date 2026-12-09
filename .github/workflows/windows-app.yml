@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths: ["aimcoach/**", "replaycoach/**", "deadlockweb/**", "packaging/**", "pyproject.toml",
-            "uv.lock", ".github/workflows/windows-app.yml"]
+            "uv.lock", "run.py", "requirements.txt", ".github/workflows/windows-app.yml"]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +41,14 @@ jobs:
 
       - name: Tests (app, aim analysis, performance)
         run: uv run pytest -q tests/test_desktop.py tests/test_motor.py tests/test_performance.py tests/test_agent.py
+
+      # The way Kamil runs it (docs/WINDOWS.md): plain Python, pip, run.py.
+      - name: Run from source with plain Python
+        run: |
+          python run.py setup
+          python run.py --self-test "$PWD\selftest-src.txt"
+          Get-Content selftest-src.txt
+          if ((Get-Content selftest-src.txt) -ne "ok") { exit 1 }
 
       - name: Build DeadlockCoach.exe
         run: >

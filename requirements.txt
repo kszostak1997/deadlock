@@ -1,0 +1,15 @@
+# For running from source with plain Python 3.12 (py -3.12 run.py setup). Same as pyproject.toml.
+numpy>=2.0
+scipy>=1.13
+polars>=1.0
+pyarrow>=16
+boon-deadlock==0.19.0
+fastapi>=0.115
+uvicorn>=0.30
+jinja2>=3.1
+httpx>=0.27
+psutil>=6.0
+pystray>=0.19; sys_platform == 'win32'
+pillow>=10; sys_platform == 'win32'
+python-multipart>=0.0.34
+zstandard>=0.23

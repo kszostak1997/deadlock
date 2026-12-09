@@ -8,7 +8,7 @@ Performance, a Windows desktop app that does the work on your PC, and Top Matche
 | **AimCoach** | `aimcoach/` | Aim and sensitivity coach from your mouse input plus replays | `uv run aimcoach` → http://127.0.0.1:8765 |
 | **ReplayCoach** | `replaycoach/` | Match replay analysis, benchmarked against Deadlock Night Shift pros | `uv run replaycoach` → http://127.0.0.1:8766 |
 | **Website** | `cloud/` + `deadlockweb/agent.py` | Both coaches online in one Worker, `deadlock-analyzer` (matches, Performance, aim sessions), with your PC as the worker | [docs/DEPLOY.md](docs/DEPLOY.md) |
-| **Desktop app** | `deadlockweb/desktop.py` | Windows app: connect to the site, aim tracking (DPI + sensitivity), pick matches to download | [DeadlockCoach.exe](https://github.com/kszostak1997/deadlock/releases/tag/desktop-latest), or `uv run deadlock-desktop` |
+| **Desktop app** | `deadlockweb/desktop.py` | Windows app: connect to the site, aim tracking (DPI + sensitivity), pick matches to download | `py -3.12 run.py` ([Windows steps](docs/WINDOWS.md)), `uv run deadlock-desktop`, or the unsigned [DeadlockCoach.exe](https://github.com/kszostak1997/deadlock/releases/tag/desktop-latest) |
 | **Top Matches** | `top-matches/` | Static site: each hero's best ranked games and the best heroes per stat | Cloudflare Pages, see [top-matches/README.md](top-matches/README.md) |
 
 AimCoach and ReplayCoach share one Python project (`pyproject.toml`, `uv sync`) and the

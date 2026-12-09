@@ -67,6 +67,9 @@ Then open the site and paste your Steam profile link under Players.
 
 ## 2. Your PC: the desktop app
 
+**Smart App Control blocks the .exe?** Run it as a Python script instead: [docs/WINDOWS.md](WINDOWS.md)
+(`py -3.12 run.py setup` once, then `py -3.12 run.py`).
+
 Download **DeadlockCoach.exe** from the
 [desktop-latest release](https://github.com/kszostak1997/deadlock/releases/tag/desktop-latest)
 (rebuilt by GitHub Actions on every push to main; Windows SmartScreen warns because it isn't
